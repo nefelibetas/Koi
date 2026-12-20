@@ -101,6 +101,9 @@ type Launcher struct {
 	Selected *ui.Signal[launcher.ItemId]
 	// 面板窗口
 	Panel *mygo.Window
+	// 文件对话框悬浮搜索开关与控制器。
+	fileDialogEnabled *ui.Signal[bool]
+	fileDialog        *fileDialogOverlay
 	// 托盘图标；系统不支持时可能为 nil
 	Tray *mygo.Tray
 	// 托盘菜单里展示的快捷键加速键
@@ -196,6 +199,7 @@ func NewLauncher() *Launcher {
 	fileHasMore := ui.NewSignal(false)
 	clipboardHistory := clipboard.NewHistory()
 	clipboardEntries := ui.NewSignalFunc([]clipboard.Entry(nil), clipboardEntriesEqual)
+	fileDialogEnabled := ui.NewSignal(!stored.DisableFileDialogSearch)
 	launcher := &Launcher{
 		Query:             query,
 		PageState:         pageState,
@@ -215,6 +219,7 @@ func NewLauncher() *Launcher {
 		Clipboard:         clipboardHistory,
 		ClipboardEntries:  clipboardEntries,
 		clipboardQueue:    make(chan clipboardCapture, 64),
+		fileDialogEnabled: fileDialogEnabled,
 		Shortcut:          canonicalShortcut,
 		shortcutKeys:      ui.NewSignal(shortcutKeys),
 		iconScale:         1,
@@ -299,8 +304,10 @@ func NewLauncher() *Launcher {
 				launcher.settingsWindow.ToggleMaximize()
 			}
 		},
-		Close:     launcher.closeSettings,
-		Maximized: launcher.settingsMaximized,
+		Close:               launcher.closeSettings,
+		Maximized:           launcher.settingsMaximized,
+		FileDialogSearch:    launcher.fileDialogEnabled,
+		SetFileDialogSearch: launcher.setFileDialogSearch,
 	})
 	return launcher
 }
@@ -855,6 +862,10 @@ func (launcher *Launcher) Ready() {
 	go launcher.processClipboardCaptures()
 	mygo.Clipboard.OnChanged(launcher.captureClipboard)
 	launcher.captureClipboard()
+	// 监听系统标准文件选择框，在其下方挂载搜索浮层；浮层窗口在首次
+	// 出现时按需创建，开关关闭时只隐藏而不卸载监听。
+	launcher.fileDialog = newFileDialogOverlay(launcher)
+	launcher.fileDialog.start()
 }
 
 // activateSelectedAsAdmin 处理 Ctrl+Enter：对当前选中的应用搜索结果、

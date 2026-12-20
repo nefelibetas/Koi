@@ -354,6 +354,56 @@ func (msgs Messages) NoResults() string {
 	return Catalog.Format(msgs.locale, "noResults", nil)
 }
 
+// FileDialogSearchPlaceholder says "搜索文件或文件夹…"
+// in the language the app shows.
+//
+// Windows 文件选择对话框下方悬浮搜索框的占位文本。
+func FileDialogSearchPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).FileDialogSearchPlaceholder() })
+}
+
+// FileDialogSearchPlaceholder says "搜索文件或文件夹…"
+// in the language of msgs.
+//
+// Windows 文件选择对话框下方悬浮搜索框的占位文本。
+func (msgs Messages) FileDialogSearchPlaceholder() string {
+	return Catalog.Format(msgs.locale, "fileDialogSearchPlaceholder", nil)
+}
+
+// FileDialogSearchLabel says "搜索文件或文件夹"
+// in the language the app shows.
+//
+// Windows
+// 文件选择对话框下方悬浮搜索框的辅助功能名称。
+func FileDialogSearchLabel() string {
+	return i18n.Say(func(l string) string { return In(l).FileDialogSearchLabel() })
+}
+
+// FileDialogSearchLabel says "搜索文件或文件夹"
+// in the language of msgs.
+//
+// Windows
+// 文件选择对话框下方悬浮搜索框的辅助功能名称。
+func (msgs Messages) FileDialogSearchLabel() string {
+	return Catalog.Format(msgs.locale, "fileDialogSearchLabel", nil)
+}
+
+// FileDialogJumpFailed says "无法在该对话框中跳转到此目录"
+// in the language the app shows.
+//
+// 在文件选择对话框中导航到搜索结果目录失败时的提示。
+func FileDialogJumpFailed() string {
+	return i18n.Say(func(l string) string { return In(l).FileDialogJumpFailed() })
+}
+
+// FileDialogJumpFailed says "无法在该对话框中跳转到此目录"
+// in the language of msgs.
+//
+// 在文件选择对话框中导航到搜索结果目录失败时的提示。
+func (msgs Messages) FileDialogJumpFailed() string {
+	return Catalog.Format(msgs.locale, "fileDialogJumpFailed", nil)
+}
+
 // TypeToSearch says "输入关键词搜索"
 // in the language the app shows.
 //
@@ -1580,4 +1630,36 @@ func RefreshingEngineIcons() string {
 // in the language of msgs.
 func (msgs Messages) RefreshingEngineIcons() string {
 	return Catalog.Format(msgs.locale, "refreshingEngineIcons", nil)
+}
+
+// SettingsFileDialogSearch says "文件选择框搜索"
+// in the language the app shows.
+//
+// 设置页中的文件选择框搜索开关标题。
+func SettingsFileDialogSearch() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsFileDialogSearch() })
+}
+
+// SettingsFileDialogSearch says "文件选择框搜索"
+// in the language of msgs.
+//
+// 设置页中的文件选择框搜索开关标题。
+func (msgs Messages) SettingsFileDialogSearch() string {
+	return Catalog.Format(msgs.locale, "settingsFileDialogSearch", nil)
+}
+
+// SettingsFileDialogSearchHint says "在系统的打开、保存和选择文件夹对话框下方显示搜索框，按 Enter 跳转到目标目录"
+// in the language the app shows.
+//
+// 设置页中的文件选择框搜索开关说明。
+func SettingsFileDialogSearchHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsFileDialogSearchHint() })
+}
+
+// SettingsFileDialogSearchHint says "在系统的打开、保存和选择文件夹对话框下方显示搜索框，按 Enter 跳转到目标目录"
+// in the language of msgs.
+//
+// 设置页中的文件选择框搜索开关说明。
+func (msgs Messages) SettingsFileDialogSearchHint() string {
+	return Catalog.Format(msgs.locale, "settingsFileDialogSearchHint", nil)
 }

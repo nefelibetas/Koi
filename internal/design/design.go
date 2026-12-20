@@ -47,12 +47,28 @@ const (
 	HomeGridCellHeight     = 88  // 主页网格单元格高度
 	HomeGridPadding        = SpaceSM
 	HomeGridGap            = SpaceSM
+	// 文件选择框浮层：固定在对话框下方居中的搜索输入与结果列表。
+	FileDialogWidth              = 480
+	FileDialogMinWidth           = 240
+	FileDialogInputHeight        = 52
+	FileDialogResultHeight       = 46
+	FileDialogStatusHeight       = 40
+	FileDialogDividerHeight      = 1
+	FileDialogPanelPaddingBottom = 4
+	FileDialogBottomGap          = 8
+	FileDialogMaxVisibleResults  = 6
+	// FileDialogSearchBatch 是一次文件搜索请求的条目上限；选中项接近末尾时
+	// 再按这个批量继续加载。
+	FileDialogSearchBatch = 20
+	// FileDialogLoadMoreThreshold 是距离已加载结果末尾多少条时自动加载下一批。
+	FileDialogLoadMoreThreshold = 2
 )
 
 // 圆角。
 const (
 	RadiusSmall  = 6
 	RadiusMedium = 8
+	RadiusLarge  = 12
 )
 
 // PanelOpacity 是亚克力面板上背景层的透明度；文本与图标保持不透明。

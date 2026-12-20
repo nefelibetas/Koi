@@ -65,6 +65,10 @@ type SettingsOptions struct {
 	Close          func()
 	// Maximized 追踪窗口是否最大化，决定最大化按钮显示最大化还是还原图标。
 	Maximized *ui.Signal[bool]
+	// FileDialogSearch 是文件选择框悬浮搜索开关。
+	FileDialogSearch *ui.Signal[bool]
+	// SetFileDialogSearch 持久化开关状态并启停悬浮搜索。
+	SetFileDialogSearch func(bool)
 }
 
 // SettingsPane 是独立设置窗口的界面：自绘标题栏加可滚动的平铺设置项。
@@ -105,6 +109,9 @@ func NewSettingsPane(opts SettingsOptions) *SettingsPane {
 	}
 	if opts.Shortcut == nil {
 		opts.Shortcut = ui.NewSignal(ui.KeyShortcut{})
+	}
+	if opts.FileDialogSearch == nil {
+		opts.FileDialogSearch = ui.NewSignal(true)
 	}
 	paths := make([]string, 0, len(opts.InitialIgnoreRules))
 	enabled := make(map[string]*ui.Signal[bool], len(opts.InitialIgnoreRules))
@@ -213,6 +220,19 @@ func (pane *SettingsPane) bindEffects() {
 			}
 		},
 	)
+	firstFileDialogSearch := true
+	ui.Watch(
+		func() bool { return pane.opts.FileDialogSearch.Get() },
+		func(enabled, _ bool) {
+			if firstFileDialogSearch {
+				firstFileDialogSearch = false
+				return
+			}
+			if pane.opts.SetFileDialogSearch != nil {
+				pane.opts.SetFileDialogSearch(enabled)
+			}
+		},
+	)
 }
 
 // titleBar 是自绘标题栏：左侧标题，右侧最小化、最大化/还原、关闭按钮。
@@ -264,6 +284,12 @@ func (pane *SettingsPane) generalSection() {
 	ui.Column().Style(design.SettingsSection).Children(func() {
 		ui.Text(locales.SettingsGeneral()).Style(design.SettingsSectionTitle)
 		pane.languageRow()
+		pane.switchRow(
+			locales.SettingsFileDialogSearch(),
+			locales.SettingsFileDialogSearchHint(),
+			pane.opts.FileDialogSearch,
+			locales.SettingsFileDialogSearch(),
+		)
 	})
 }
 

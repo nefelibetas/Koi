@@ -80,6 +80,18 @@
 	"@noResults": {
 		"description": "搜索没有匹配项时的提示。"
 	},
+	"fileDialogSearchPlaceholder": "搜索文件或文件夹…",
+	"@fileDialogSearchPlaceholder": {
+		"description": "Windows 文件选择对话框下方悬浮搜索框的占位文本。"
+	},
+	"fileDialogSearchLabel": "搜索文件或文件夹",
+	"@fileDialogSearchLabel": {
+		"description": "Windows 文件选择对话框下方悬浮搜索框的辅助功能名称。"
+	},
+	"fileDialogJumpFailed": "无法在该对话框中跳转到此目录",
+	"@fileDialogJumpFailed": {
+		"description": "在文件选择对话框中导航到搜索结果目录失败时的提示。"
+	},
 	"typeToSearch": "输入关键词搜索",
 	"@typeToSearch": {
 		"description": "进入某个搜索模式但还没有输入时的空态提示。"
@@ -304,5 +316,13 @@
 	"homeLayoutList": "列表",
 	"homeLayoutGrid": "网格",
 	"refreshEngineIcons": "刷新图标",
-	"refreshingEngineIcons": "正在刷新图标…"
+	"refreshingEngineIcons": "正在刷新图标…",
+	"settingsFileDialogSearch": "文件选择框搜索",
+	"settingsFileDialogSearchHint": "在系统的打开、保存和选择文件夹对话框下方显示搜索框，按 Enter 跳转到目标目录",
+	"@settingsFileDialogSearch": {
+		"description": "设置页中的文件选择框搜索开关标题。"
+	},
+	"@settingsFileDialogSearchHint": {
+		"description": "设置页中的文件选择框搜索开关说明。"
+	}
 }

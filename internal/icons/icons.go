@@ -62,6 +62,8 @@ var (
 	ShieldMenu = mustMenu("shield")
 	// CopyMenu 表示复制或复制路径。
 	CopyMenu = mustMenu("copy")
+	// Folder 表示文件夹结果的占位图标。
+	Folder = must("folder-open")
 	// FolderOpenMenu 表示打开文件位置或在文件夹中打开。
 	FolderOpenMenu = mustMenu("folder-open")
 	// PinMenu 表示固定到主页。

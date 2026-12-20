@@ -30,6 +30,8 @@ type storedSettings struct {
 	HomeLayout launcher.HomeLayout `json:"homeLayout,omitempty"`
 	// HomeOrder 是主页项（书签与动作项）的持久化 ItemId 顺序。
 	HomeOrder []string `json:"homeOrder,omitempty"`
+	// DisableFileDialogSearch 关闭系统文件选择框下方的搜索浮层。
+	DisableFileDialogSearch bool `json:"disableFileDialogSearch,omitempty"`
 }
 
 func settingsFile() string {

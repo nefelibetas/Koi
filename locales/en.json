@@ -20,6 +20,9 @@
 	"filesNeedAdmin": "File search needs administrator rights; run as administrator",
 	"filesIndexFailed": "Could not load the file index",
 	"noResults": "No results",
+	"fileDialogSearchPlaceholder": "Search files or folders…",
+	"fileDialogSearchLabel": "Search files or folders",
+	"fileDialogJumpFailed": "Could not navigate this dialog to that folder",
 	"typeToSearch": "Type to search",
 	"open": "Open",
 	"settings": "Settings",
@@ -106,5 +109,7 @@
 	"homeLayoutList": "List",
 	"homeLayoutGrid": "Grid",
 	"refreshEngineIcons": "Refresh icons",
-	"refreshingEngineIcons": "Refreshing icons…"
+	"refreshingEngineIcons": "Refreshing icons…",
+	"settingsFileDialogSearch": "Search in file dialogs",
+	"settingsFileDialogSearchHint": "Show a search box below system open, save, and folder dialogs; press Enter to jump to the target folder"
 }

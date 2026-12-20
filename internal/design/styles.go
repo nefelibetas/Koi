@@ -894,6 +894,119 @@ var (
 		style.FontSize(FontBody),
 		style.TextColor(Accent),
 	)
+	// FileDialogOverlay 是标准文件对话框下方搜索浮层的根容器。
+	FileDialogOverlay = style.Of(
+		style.Direction(style.Vertical),
+		style.Width(style.Fill),
+		style.Height(style.Fill),
+		style.Background(MenuSurface),
+	)
+	// FileDialogInputBar 是浮层顶部的搜索输入行。
+	FileDialogInputBar = style.Of(
+		style.Direction(style.Horizontal),
+		style.Width(style.Fill),
+		style.Height(FileDialogInputHeight),
+		style.Align(style.Center),
+		style.Gap(SpaceSM),
+		style.Padding(0, SpaceMD),
+		style.NoShrink(true),
+	)
+	// FileDialogSearchIcon 是搜索输入行左侧的放大镜。
+	FileDialogSearchIcon = style.Of(
+		style.Width(16),
+		style.Height(16),
+		style.TextColor(TextMuted),
+		style.NoShrink(true),
+	)
+	// FileDialogInput 是浮层的搜索输入框：透明背景，占满输入行剩余宽度。
+	FileDialogInput = style.Of(
+		style.Grow(1),
+		style.MinWidth(0),
+		style.FontSize(FontTitle),
+		style.Padding(SpaceXS, SpaceXS),
+		style.Background(style.Transparent),
+		style.BorderColor(style.Transparent),
+		style.Focused(style.BorderColor(style.Transparent)),
+		style.Hover(style.Background(style.Transparent), style.BorderColor(style.Transparent)),
+		MotionFade,
+	)
+	// FileDialogDivider 是输入行与结果区之间的分隔线。
+	FileDialogDivider = style.Of(
+		style.Width(style.Fill),
+		style.Height(FileDialogDividerHeight),
+		style.Background(Border),
+		style.NoShrink(true),
+	)
+	// FileDialogPanel 是结果/状态区域，底部留出一点空隙。
+	FileDialogPanel = style.Of(
+		style.Direction(style.Vertical),
+		style.Width(style.Fill),
+		style.Padding(0, 0, FileDialogPanelPaddingBottom, 0),
+		style.NoShrink(true),
+	)
+	// FileDialogResultRow 是一条文件或文件夹结果行。
+	FileDialogResultRow = style.Of(
+		style.Direction(style.Horizontal),
+		style.Width(style.Fill),
+		style.Height(FileDialogResultHeight),
+		style.Align(style.Center),
+		style.Padding(0, SpaceMD),
+		style.Gap(SpaceSM),
+		style.NoShrink(true),
+	)
+	// FileDialogResultIcon 是结果行左侧的文件/文件夹图标。
+	FileDialogResultIcon = style.Of(
+		style.Width(IconRow),
+		style.Height(IconRow),
+		style.TextColor(TextMuted),
+		style.NoShrink(true),
+	)
+	// FileDialogResultBody 是结果行中名称与父目录的纵向容器。
+	FileDialogResultBody = style.Of(
+		style.Direction(style.Vertical),
+		style.Grow(1),
+		style.MinWidth(0),
+		style.Gap(2),
+	)
+	// FileDialogResultRowSelected 是当前选中结果行的高亮背景。
+	FileDialogResultRowSelected = style.Of(
+		style.Background(RowSelected),
+	)
+	// FileDialogResultName 是结果行中的名称。
+	FileDialogResultName = style.Of(
+		style.FontSize(FontBody),
+		style.TextColor(Text),
+		style.SingleLine(true),
+	)
+	// FileDialogResultPath 是结果行中的父目录路径。
+	FileDialogResultPath = style.Of(
+		style.FontSize(FontCaption),
+		style.TextColor(TextMuted),
+		style.SingleLine(true),
+	)
+	// FileDialogStatus 是加载、无结果或跳转失败时的状态行容器。
+	FileDialogStatus = style.Of(
+		style.Direction(style.Horizontal),
+		style.Width(style.Fill),
+		style.Height(FileDialogStatusHeight),
+		style.Align(style.Center),
+		style.Gap(SpaceSM),
+		style.Padding(0, SpaceMD),
+		style.NoShrink(true),
+	)
+	// FileDialogStatusText 是状态行中的文本。
+	FileDialogStatusText = style.Of(
+		style.Grow(1),
+		style.MinWidth(0),
+		style.FontSize(FontBody),
+		style.TextColor(TextMuted),
+		style.SingleLine(true),
+	)
+	// FileDialogStatusError 是跳转失败等错误状态下的文本颜色。
+	FileDialogStatusError = style.Of(
+		style.TextColor(Danger),
+	)
+
 	// SettingsForm 是设置页内展开的添加引擎表单。
 	SettingsForm = style.Of(
 		style.Direction(style.Vertical),
