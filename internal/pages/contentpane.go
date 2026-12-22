@@ -78,6 +78,7 @@ type ContentPane struct {
 	addBookmark    *AddBookmarkForm
 	clipboard      *ui.Signal[[]clipboard.Entry]
 	preview        *clipboardPreview
+	filePreview    *filePreview
 	// deleteOpen 控制删除剪贴板条目的确认对话框；pendingDelete 保存待删除项。
 	deleteOpen    *ui.Signal[bool]
 	pendingDelete launcher.ContentItem
@@ -127,6 +128,7 @@ func NewContentPane(opts ContentPaneOptions) *ContentPane {
 		addBookmark:        opts.AddBookmark,
 		clipboard:          opts.ClipboardEntries,
 		preview:            preview,
+		filePreview:        newFilePreview(),
 		deleteOpen:         ui.NewSignal(false),
 		activate:           opts.Activate,
 		contextAction:      opts.ContextAction,
@@ -208,6 +210,7 @@ func (contentPane *ContentPane) View() ui.Element {
 			}
 		},
 	)
+	contentPane.watchFilePreview()
 	contentPane.deleteConfirmDialog()
 	return ui.Column().Style(design.Content).Children(func() {
 		ui.Show(contentPane.isClipboardMode, func() {
@@ -442,11 +445,24 @@ func (contentPane *ContentPane) homeListView() {
 }
 
 // resultListView 建立混合搜索结果和显式模式的普通结果列表，不支持拖放。
+// 文件结果使用左右分栏：左侧列表，右侧当前选中文件的预览。
 func (contentPane *ContentPane) resultListView() {
 	contentPane.grid = nil
-	contentPane.newList(contentPane.rowContent, false)
-	contentPane.watchScrollSelected()
-	contentPane.watchLoadMore()
+	ui.Show(contentPane.showingFileResults, func() {
+		ui.Row().Style(design.ClipboardSplit).Children(func() {
+			ui.Column().Style(design.ClipboardListColumn).Children(func() {
+				contentPane.newList(contentPane.rowContent, false)
+				contentPane.watchScrollSelected()
+				contentPane.watchLoadMore()
+			})
+			ui.Box().Style(design.ClipboardDivider)
+			contentPane.filePreviewView()
+		})
+	}, func() {
+		contentPane.newList(contentPane.rowContent, false)
+		contentPane.watchScrollSelected()
+		contentPane.watchLoadMore()
+	})
 }
 
 // newList 建立通用的虚拟化结果列表；reorder 为真时启用主页项拖放排序。

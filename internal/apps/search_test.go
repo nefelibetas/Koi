@@ -51,6 +51,45 @@ func TestSearchAppsPinyin(t *testing.T) {
 	}
 }
 
+func TestSearchRankedWithinSameScore(t *testing.T) {
+	installed := []mygo.InstalledApp{
+		{Name: "Report", ID: "exact", Path: `C:\Exact.exe`},
+		{Name: "Report Viewer", ID: "viewer", Path: `C:\Viewer.exe`},
+		{Name: "Report Maker", ID: "maker", Path: `C:\Maker.exe`},
+		{Name: "Other Report", ID: "other", Path: `C:\Other.exe`},
+	}
+	catalog := New(nil, nil)
+	catalog.Apps.Set(installed)
+	catalog.index, catalog.appsByID = buildIndex(installed)
+
+	ranks := map[launcher.ItemId]int64{
+		"app:other":  1000, // 包含匹配，热度再高也不能排到前缀匹配前
+		"app:viewer": 10,
+		"app:maker":  50,
+		"app:exact":  1, // 精确匹配，热度再低也排在前缀匹配前
+	}
+	score := func(id launcher.ItemId) int64 { return ranks[id] }
+	items := catalog.SearchRanked("report", score)
+	want := []launcher.ItemId{"app:exact", "app:maker", "app:viewer", "app:other"}
+	if len(items) != len(want) {
+		t.Fatalf("items = %+v", items)
+	}
+	for i := range want {
+		if items[i].Id != want[i] {
+			t.Fatalf("items = %+v, want ids %v", items, want)
+		}
+	}
+
+	// 没有热度时保持原匹配顺序（同层按安装列表顺序）。
+	plain := catalog.Search("report")
+	plainWant := []launcher.ItemId{"app:exact", "app:viewer", "app:maker", "app:other"}
+	for i := range plainWant {
+		if plain[i].Id != plainWant[i] {
+			t.Fatalf("plain order = %+v, want ids %v", plain, plainWant)
+		}
+	}
+}
+
 func TestSearchAppsModesAndEmpty(t *testing.T) {
 	installed := []mygo.InstalledApp{{Name: "微信", ID: "wechat", Path: `C:\WeChat.exe`}}
 	catalog := New(nil, nil)

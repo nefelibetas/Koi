@@ -1188,6 +1188,198 @@ func (msgs Messages) ClipboardFileMissing() string {
 	return Catalog.Format(msgs.locale, "clipboardFileMissing", nil)
 }
 
+// FilePreviewLoading says "正在加载预览…"
+// in the language the app shows.
+//
+// 文件预览正在读取或解码时的占位文本。
+func FilePreviewLoading() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewLoading() })
+}
+
+// FilePreviewLoading says "正在加载预览…"
+// in the language of msgs.
+//
+// 文件预览正在读取或解码时的占位文本。
+func (msgs Messages) FilePreviewLoading() string {
+	return Catalog.Format(msgs.locale, "filePreviewLoading", nil)
+}
+
+// FilePreviewBinary says "二进制文件，不支持预览"
+// in the language the app shows.
+//
+// 选中文件被识别为二进制内容时的提示。
+func FilePreviewBinary() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewBinary() })
+}
+
+// FilePreviewBinary says "二进制文件，不支持预览"
+// in the language of msgs.
+//
+// 选中文件被识别为二进制内容时的提示。
+func (msgs Messages) FilePreviewBinary() string {
+	return Catalog.Format(msgs.locale, "filePreviewBinary", nil)
+}
+
+// FilePreviewUnavailable says "无法预览此文件"
+// in the language the app shows.
+//
+// 文件无法解码或图片过大等情况下无法预览的提示。
+func FilePreviewUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewUnavailable() })
+}
+
+// FilePreviewUnavailable says "无法预览此文件"
+// in the language of msgs.
+//
+// 文件无法解码或图片过大等情况下无法预览的提示。
+func (msgs Messages) FilePreviewUnavailable() string {
+	return Catalog.Format(msgs.locale, "filePreviewUnavailable", nil)
+}
+
+// FilePreviewRemote says "网络路径不支持预览"
+// in the language the app shows.
+//
+// 选中文件位于网络路径时不加载内容预览的提示。
+func FilePreviewRemote() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewRemote() })
+}
+
+// FilePreviewRemote says "网络路径不支持预览"
+// in the language of msgs.
+//
+// 选中文件位于网络路径时不加载内容预览的提示。
+func (msgs Messages) FilePreviewRemote() string {
+	return Catalog.Format(msgs.locale, "filePreviewRemote", nil)
+}
+
+// FilePreviewTruncated says "仅显示文件开头部分"
+// in the language the app shows.
+//
+// 文本文件超过预览读取上限时显示的提示。
+func FilePreviewTruncated() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewTruncated() })
+}
+
+// FilePreviewTruncated says "仅显示文件开头部分"
+// in the language of msgs.
+//
+// 文本文件超过预览读取上限时显示的提示。
+func (msgs Messages) FilePreviewTruncated() string {
+	return Catalog.Format(msgs.locale, "filePreviewTruncated", nil)
+}
+
+// FilePreviewProperties says "属性"
+// in the language the app shows.
+//
+// 文件预览里属性分区的标题。
+func FilePreviewProperties() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewProperties() })
+}
+
+// FilePreviewProperties says "属性"
+// in the language of msgs.
+//
+// 文件预览里属性分区的标题。
+func (msgs Messages) FilePreviewProperties() string {
+	return Catalog.Format(msgs.locale, "filePreviewProperties", nil)
+}
+
+// FilePreviewLocation says "位置"
+// in the language the app shows.
+//
+// 文件属性中的完整路径标签。
+func FilePreviewLocation() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewLocation() })
+}
+
+// FilePreviewLocation says "位置"
+// in the language of msgs.
+//
+// 文件属性中的完整路径标签。
+func (msgs Messages) FilePreviewLocation() string {
+	return Catalog.Format(msgs.locale, "filePreviewLocation", nil)
+}
+
+// FilePreviewModified says "修改时间"
+// in the language the app shows.
+//
+// 文件属性中的修改时间标签。
+func FilePreviewModified() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewModified() })
+}
+
+// FilePreviewModified says "修改时间"
+// in the language of msgs.
+//
+// 文件属性中的修改时间标签。
+func (msgs Messages) FilePreviewModified() string {
+	return Catalog.Format(msgs.locale, "filePreviewModified", nil)
+}
+
+// FilePreviewType says "类型"
+// in the language the app shows.
+//
+// 文件属性中的类型标签。
+func FilePreviewType() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewType() })
+}
+
+// FilePreviewType says "类型"
+// in the language of msgs.
+//
+// 文件属性中的类型标签。
+func (msgs Messages) FilePreviewType() string {
+	return Catalog.Format(msgs.locale, "filePreviewType", nil)
+}
+
+// FilePreviewTypeFolder says "文件夹"
+// in the language the app shows.
+//
+// 目录条目的类型名称。
+func FilePreviewTypeFolder() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewTypeFolder() })
+}
+
+// FilePreviewTypeFolder says "文件夹"
+// in the language of msgs.
+//
+// 目录条目的类型名称。
+func (msgs Messages) FilePreviewTypeFolder() string {
+	return Catalog.Format(msgs.locale, "filePreviewTypeFolder", nil)
+}
+
+// FilePreviewTypeGeneric says "文件"
+// in the language the app shows.
+//
+// 没有扩展名的文件类型名称。
+func FilePreviewTypeGeneric() string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewTypeGeneric() })
+}
+
+// FilePreviewTypeGeneric says "文件"
+// in the language of msgs.
+//
+// 没有扩展名的文件类型名称。
+func (msgs Messages) FilePreviewTypeGeneric() string {
+	return Catalog.Format(msgs.locale, "filePreviewTypeGeneric", nil)
+}
+
+// FilePreviewTypeValue says "{ext} 文件"
+// in the language the app shows.
+//
+// 带扩展名的文件类型名称，ext 为大写扩展名。
+func FilePreviewTypeValue(ext string) string {
+	return i18n.Say(func(l string) string { return In(l).FilePreviewTypeValue(ext) })
+}
+
+// FilePreviewTypeValue says "{ext} 文件"
+// in the language of msgs.
+//
+// 带扩展名的文件类型名称，ext 为大写扩展名。
+func (msgs Messages) FilePreviewTypeValue(ext string) string {
+	return Catalog.Format(msgs.locale, "filePreviewTypeValue", map[string]any{"ext": ext})
+}
+
 // WindowMinimize says "最小化"
 // in the language the app shows.
 func WindowMinimize() string {

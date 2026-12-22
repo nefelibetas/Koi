@@ -459,6 +459,13 @@ func (catalog *Catalog) Search(query string) []Result {
 // SearchLimit 返回最多 limit 条结果，并报告是否还有更多匹配。
 // 每次调用都按当前 limit 重新扫描；页面通过提高 limit 追加。
 func (catalog *Catalog) SearchLimit(query string, limit int) ([]Result, bool) {
+	return catalog.SearchLimitRanked(query, limit, nil)
+}
+
+// SearchLimitRanked 与 SearchLimit 相同，但会在同一匹配层级内（前缀匹配
+// 优先于包含匹配）把 ranked 中列出的常用文件按分数前置；ranked 中的路径
+// 不在当前结果里时也会补入，顺序按分数降序，应预先排序。
+func (catalog *Catalog) SearchLimitRanked(query string, limit int, ranked []RankedPath) ([]Result, bool) {
 	query = strings.TrimSpace(query)
 	if query == "" || limit <= 0 {
 		return nil, false
@@ -468,6 +475,15 @@ func (catalog *Catalog) SearchLimit(query string, limit int) ([]Result, bool) {
 	if len(catalog.volumes) == 0 {
 		return nil, false
 	}
+	results, hasMore := catalog.searchLimitLocked(query, limit)
+	if len(ranked) == 0 {
+		return results, hasMore
+	}
+	return catalog.mergeRankedLocked(query, nil, limit, results, hasMore, ranked)
+}
+
+// searchLimitLocked 是调用方已持有读锁时的 SearchLimit 实现。
+func (catalog *Catalog) searchLimitLocked(query string, limit int) ([]Result, bool) {
 	results := make([]Result, 0, min(limit, 64))
 	hasMore := false
 	for index, volume := range catalog.volumes {
@@ -502,8 +518,14 @@ func (catalog *Catalog) SearchLimit(query string, limit int) ([]Result, bool) {
 // 还有更多匹配。query 为空时按名称顺序浏览满足条件的条目；filters 为空
 // 时退化为原来的 SearchLimit。
 func (catalog *Catalog) SearchFiltered(query string, filters []Filter, limit int) ([]Result, bool) {
+	return catalog.SearchFilteredRanked(query, filters, limit, nil)
+}
+
+// SearchFilteredRanked 与 SearchFiltered 相同，并在同一匹配层级内按 ranked
+// 热度前置常用文件；filters 为空时退化为 SearchLimitRanked。
+func (catalog *Catalog) SearchFilteredRanked(query string, filters []Filter, limit int, ranked []RankedPath) ([]Result, bool) {
 	if len(filters) == 0 {
-		return catalog.SearchLimit(query, limit)
+		return catalog.SearchLimitRanked(query, limit, ranked)
 	}
 	query = strings.TrimSpace(query)
 	if limit <= 0 {
@@ -514,6 +536,15 @@ func (catalog *Catalog) SearchFiltered(query string, filters []Filter, limit int
 	if len(catalog.volumes) == 0 {
 		return nil, false
 	}
+	results, hasMore := catalog.searchFilteredLocked(query, filters, limit)
+	if len(ranked) == 0 {
+		return results, hasMore
+	}
+	return catalog.mergeRankedLocked(query, filters, limit, results, hasMore, ranked)
+}
+
+// searchFilteredLocked 是调用方已持有读锁时的 SearchFiltered 实现。
+func (catalog *Catalog) searchFilteredLocked(query string, filters []Filter, limit int) ([]Result, bool) {
 	results := make([]Result, 0, min(limit, 64))
 	hasMore := false
 	for index, volume := range catalog.volumes {

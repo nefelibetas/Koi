@@ -13,10 +13,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"koi/internal/bookmarks"
 	"koi/internal/files"
 	"koi/internal/launcher"
+	"koi/internal/usage"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -310,5 +312,39 @@ func TestFetchSiteIconReturnsOriginalBytes(t *testing.T) {
 	}
 	if !bytes.Equal(got, data) {
 		t.Fatalf("fetchSiteIcon returned %d bytes, want original %d", len(got), len(data))
+	}
+}
+
+func TestUsageRanksSplitsAppsAndFiles(t *testing.T) {
+	store := usage.Open(filepath.Join(t.TempDir(), "usage.json"))
+	now := time.Now()
+	store.RecordAt("app:hot", now.Add(-time.Minute))
+	store.RecordAt("app:hot", now.Add(-time.Minute))
+	store.RecordAt("file:C:\\Reports\\A.pdf", now.Add(-time.Minute))
+	store.RecordAt("file:c:\\reports\\B.pdf", now.Add(-2*time.Hour))
+	store.RecordAt("bookmark:ignored", now)
+
+	l := &Launcher{Usage: store}
+	appRank, fileRanks := l.usageRanks(now)
+	if appRank == nil || appRank("app:hot") != 800 || appRank("app:missing") != 0 {
+		t.Fatalf("app rank = %v", appRank("app:hot"))
+	}
+	if len(fileRanks) != 2 || fileRanks[0].Path != `c:\reports\a.pdf` || fileRanks[1].Path != `c:\reports\b.pdf` {
+		t.Fatalf("file ranks = %+v", fileRanks)
+	}
+	if fileRanks[0].Score <= fileRanks[1].Score {
+		t.Fatalf("file ranks not sorted desc: %+v", fileRanks)
+	}
+
+	// 复用临时容器：新快照不残留上一轮的条目。
+	store2 := usage.Open("")
+	store2.RecordAt("file:c:\\only.txt", now)
+	l.Usage = store2
+	appRank, fileRanks = l.usageRanks(now)
+	if appRank != nil {
+		t.Fatal("expected no app ranks for file-only usage")
+	}
+	if len(fileRanks) != 1 || fileRanks[0].Path != `c:\only.txt` {
+		t.Fatalf("second snapshot = %+v", fileRanks)
 	}
 }

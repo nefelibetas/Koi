@@ -242,7 +242,9 @@ func (l *Launcher) handleContextAction(action launcher.ContextAction, item launc
 		l.resetToRoot()
 		if err := shell.OpenWith(path); err != nil {
 			log.Print("open with: ", err)
+			return
 		}
+		l.recordItemUsage(item.Id)
 	case launcher.ContextProperties:
 		path := l.itemPath(item)
 		if path == "" {
@@ -323,7 +325,9 @@ func (l *Launcher) runAsAdmin(item launcher.ContentItem) {
 	l.resetToRoot()
 	if err := shell.RunAsAdmin(path); err != nil {
 		log.Print("run as administrator: ", err)
+		return
 	}
+	l.recordItemUsage(item.Id)
 }
 
 func (l *Launcher) copyItemPath(item launcher.ContentItem) {

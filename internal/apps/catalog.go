@@ -2,6 +2,7 @@
 package apps
 
 import (
+	"cmp"
 	"log"
 	"math"
 	"slices"
@@ -158,6 +159,13 @@ func buildIndex(found []mygo.InstalledApp) (*search.Index[launcher.ItemId], map[
 // 拼音、首字母、原文和拉丁词首匹配，并附带名称里的高亮范围。是否使用
 // 应用结果由调用方的页面状态决定。
 func (c *Catalog) Search(query string) []launcher.ContentItem {
+	return c.SearchRanked(query, nil)
+}
+
+// SearchRanked 与 Search 相同，但在相同匹配层级（Match.Score 相等）内把
+// frecency 分数高的应用排在前面；不同匹配层级之间顺序不变。frecency 为
+// nil 时与 Search 一致。
+func (c *Catalog) SearchRanked(query string, frecency func(launcher.ItemId) int64) []launcher.ContentItem {
 	query = strings.TrimSpace(query)
 	if c.index == nil {
 		c.clearPendingIcons()
@@ -181,6 +189,22 @@ func (c *Catalog) Search(query string) []launcher.ContentItem {
 	if len(matches) == 0 {
 		c.clearPendingIcons()
 		return nil
+	}
+	if frecency != nil {
+		// matches 已按 Score 升序稳定排序，只在分数相同的连续区间内按热度
+		// 重排，避免常用项压过更精确的匹配。
+		for start := 0; start < len(matches); {
+			end := start + 1
+			for end < len(matches) && matches[end].Score == matches[start].Score {
+				end++
+			}
+			if end-start > 1 {
+				slices.SortStableFunc(matches[start:end], func(a, b search.Match[launcher.ItemId]) int {
+					return cmp.Compare(frecency(b.Key), frecency(a.Key))
+				})
+			}
+			start = end
+		}
 	}
 	items := make([]launcher.ContentItem, 0, len(matches))
 	for _, match := range matches {

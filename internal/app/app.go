@@ -20,6 +20,7 @@ import (
 	"koi/internal/launcher"
 	"koi/internal/pages"
 	"koi/internal/shell"
+	"koi/internal/usage"
 	"koi/locales"
 
 	"github.com/egoist/mygo"
@@ -72,6 +73,12 @@ type Launcher struct {
 	Files *files.Catalog
 	// Bookmarks 是主页固定的应用书签。
 	Bookmarks *bookmarks.Store
+	// Usage 记录应用和文件的打开次数与最近使用时间，用于结果排序。
+	Usage *usage.Store
+	// usageAppRanks 与 usageFileRanks 是 usageRanks 复用的临时快照，只在
+	// 主线程读写。
+	usageAppRanks  map[launcher.ItemId]int64
+	usageFileRanks []files.RankedPath
 	// fileLimit 是当前文件搜索加载到第几条，每次增加 files.PageSize。
 	fileLimit *ui.Signal[int]
 	// fileHasMore 表示文件搜索结果还有下一页。
@@ -239,6 +246,7 @@ func NewLauncher() *Launcher {
 	)
 	launcher.Files = files.NewCatalog(func(fn func()) { launcher.Panel.Update(fn) }, filterOptions)
 	launcher.Bookmarks = bookmarks.Open(bookmarksFile())
+	launcher.Usage = usage.Open(usageFile())
 	launcher.addEngineForm = pages.NewAddEngineForm(launcher.addSearchEngine, launcher.cancelAddEngine)
 	launcher.addBookmarkForm = pages.NewAddBookmarkForm(launcher.addBookmark, launcher.cancelAddBookmark)
 	launcher.contentPane = pages.NewContentPane(pages.ContentPaneOptions{
@@ -494,6 +502,13 @@ func (l *Launcher) watchResults() {
 				l.scheduleMemoryRelease()
 			}
 			filters := l.filtersPeek()
+			var (
+				appRank   func(launcher.ItemId) int64
+				fileRanks []files.RankedPath
+			)
+			if l.Usage != nil && (s.kind == launcher.PageApps || s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch) {
+				appRank, fileRanks = l.usageRanks(time.Now())
+			}
 			fileSearch := s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch
 			// 查询、过滤条件或页面切换到文件结果时回到第一页；同一查询继续
 			// 用已加载的 limit。切换混合搜索的应用/文件标签不重置已加载页数。
@@ -505,7 +520,7 @@ func (l *Launcher) watchResults() {
 			}
 			switch s.kind {
 			case launcher.PageApps:
-				l.Results.Set(l.Apps.Search(s.query))
+				l.Results.Set(l.Apps.SearchRanked(s.query, appRank))
 				if l.fileHasMore.Peek() {
 					l.fileHasMore.Set(false)
 				}
@@ -513,21 +528,21 @@ func (l *Launcher) watchResults() {
 				limit := max(s.filesLimit, files.PageSize)
 				if len(filters) > 0 {
 					// 有文件过滤条件时只显示文件结果，不搜索应用。
-					results, hasMore := l.Files.SearchFiltered(s.query, filters, limit)
+					results, hasMore := l.Files.SearchFilteredRanked(s.query, filters, limit, fileRanks)
 					l.MixedApps.Set(nil)
 					l.MixedFiles.Set(fileContentItems(results, s.query))
 					l.fileHasMore.Set(hasMore)
 					break
 				}
 				// 两类结果同时计算，Tab 切换当前来源时无需重新搜索。
-				apps := l.Apps.Search(s.query)
-				results, hasMore := l.Files.SearchLimit(s.query, limit)
+				apps := l.Apps.SearchRanked(s.query, appRank)
+				results, hasMore := l.Files.SearchLimitRanked(s.query, limit, fileRanks)
 				l.MixedApps.Set(apps)
 				l.MixedFiles.Set(fileContentItems(results, s.query))
 				l.fileHasMore.Set(hasMore)
 			case launcher.PageFiles:
 				limit := max(s.filesLimit, files.PageSize)
-				results, hasMore := l.Files.SearchFiltered(s.query, filters, limit)
+				results, hasMore := l.Files.SearchFilteredRanked(s.query, filters, limit, fileRanks)
 				l.Results.Set(fileContentItems(results, s.query))
 				l.fileHasMore.Set(hasMore)
 			case launcher.PageClipboard:
@@ -1064,7 +1079,9 @@ func (l *Launcher) activateItem(item launcher.ContentItem) {
 		l.resetToRoot()
 		if err := shell.Open(path); err != nil {
 			log.Print("open file: ", err)
+			return
 		}
+		l.recordUsage(item.Id)
 		return
 	}
 	app, ok := l.Apps.App(item.Id)
@@ -1075,5 +1092,7 @@ func (l *Launcher) activateItem(item launcher.ContentItem) {
 	l.resetToRoot()
 	if err := shell.Open(app.Path); err != nil {
 		log.Print("launch app: ", err)
+		return
 	}
+	l.recordUsage(item.Id)
 }

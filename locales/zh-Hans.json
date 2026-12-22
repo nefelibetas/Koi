@@ -280,6 +280,54 @@
 	"@clipboardFileMissing": {
 		"description": "剪贴板文件历史中的文件已被移动或删除时的提示。"
 	},
+	"filePreviewLoading": "正在加载预览…",
+	"@filePreviewLoading": {
+		"description": "文件预览正在读取或解码时的占位文本。"
+	},
+	"filePreviewBinary": "二进制文件，不支持预览",
+	"@filePreviewBinary": {
+		"description": "选中文件被识别为二进制内容时的提示。"
+	},
+	"filePreviewUnavailable": "无法预览此文件",
+	"@filePreviewUnavailable": {
+		"description": "文件无法解码或图片过大等情况下无法预览的提示。"
+	},
+	"filePreviewRemote": "网络路径不支持预览",
+	"@filePreviewRemote": {
+		"description": "选中文件位于网络路径时不加载内容预览的提示。"
+	},
+	"filePreviewTruncated": "仅显示文件开头部分",
+	"@filePreviewTruncated": {
+		"description": "文本文件超过预览读取上限时显示的提示。"
+	},
+	"filePreviewProperties": "属性",
+	"@filePreviewProperties": {
+		"description": "文件预览里属性分区的标题。"
+	},
+	"filePreviewLocation": "位置",
+	"@filePreviewLocation": {
+		"description": "文件属性中的完整路径标签。"
+	},
+	"filePreviewModified": "修改时间",
+	"@filePreviewModified": {
+		"description": "文件属性中的修改时间标签。"
+	},
+	"filePreviewType": "类型",
+	"@filePreviewType": {
+		"description": "文件属性中的类型标签。"
+	},
+	"filePreviewTypeFolder": "文件夹",
+	"@filePreviewTypeFolder": {
+		"description": "目录条目的类型名称。"
+	},
+	"filePreviewTypeGeneric": "文件",
+	"@filePreviewTypeGeneric": {
+		"description": "没有扩展名的文件类型名称。"
+	},
+	"filePreviewTypeValue": "{ext} 文件",
+	"@filePreviewTypeValue": {
+		"description": "带扩展名的文件类型名称，ext 为大写扩展名。"
+	},
 	"windowMinimize": "最小化",
 	"windowMaximize": "最大化",
 	"windowRestore": "还原",

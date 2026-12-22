@@ -546,6 +546,15 @@ var (
 		style.FontSize(FontTitle),
 		style.TextColor(Text),
 	)
+	// FilePreviewTitle 是文件预览标题行里的文件名，单行显示并把剩余空间
+	// 留给右侧时间。
+	FilePreviewTitle = style.Of(
+		style.FontSize(FontTitle),
+		style.TextColor(Text),
+		style.SingleLine(true),
+		style.Grow(1),
+		style.MinWidth(0),
+	)
 	// ClipboardPreviewBox 是文本等内容的预览框。
 	ClipboardPreviewBox = style.Of(
 		style.Direction(style.Vertical),
