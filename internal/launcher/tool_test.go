@@ -4,6 +4,7 @@ import (
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"regexp"
 	"strconv"
@@ -206,26 +207,38 @@ func itoa64(value int64) string {
 
 func TestBase64Tool(t *testing.T) {
 	now := time.Now()
-	items := ToolResultItems(ToolBase64, "hello", now)
+	items := ToolResultItemsWithMode(ToolBase64, ToolModeEncode, "hello", now)
 	if len(items) != 1 || items[0].CopyText != "aGVsbG8=" || items[0].Name != "aGVsbG8=" {
 		t.Fatalf("encode = %+v", items)
 	}
-	items = ToolResultItems(ToolBase64, "-d aGVsbG8=", now)
+	// 未指定模式时默认编码。
+	if items := ToolResultItems(ToolBase64, "hello", now); len(items) != 1 || items[0].CopyText != "aGVsbG8=" {
+		t.Fatalf("default encode = %+v", items)
+	}
+	items = ToolResultItemsWithMode(ToolBase64, ToolModeDecode, "aGVsbG8=", now)
 	if len(items) != 1 || items[0].CopyText != "hello" || items[0].Name != "hello" {
 		t.Fatalf("decode = %+v", items)
 	}
-	items = ToolResultItems(ToolBase64, "-d aGVsbG8", now)
+	items = ToolResultItemsWithMode(ToolBase64, ToolModeDecode, "aGVsbG8", now)
 	if len(items) != 1 || items[0].CopyText != "hello" {
 		t.Fatalf("decode unpadded = %+v", items)
 	}
-	items = ToolResultItems(ToolBase64, "-d aGVsbG8Kd29ybGQ=", now)
+	items = ToolResultItemsWithMode(ToolBase64, ToolModeDecode, "aGVsbG8Kd29ybGQ=", now)
 	if len(items) != 1 || items[0].CopyText != "hello\nworld" || items[0].Name != "hello world" {
 		t.Fatalf("decode multiline = %+v", items)
 	}
-	for _, arg := range []string{"", "-d", "-d !!!", "-d /w=="} {
-		if items := ToolResultItems(ToolBase64, arg, now); len(items) != 0 {
-			t.Fatalf("ToolResultItems(b64, %q) = %+v, want nil", arg, items)
+	for _, arg := range []string{"", "!!!", "/w=="} {
+		if items := ToolResultItemsWithMode(ToolBase64, ToolModeDecode, arg, now); len(items) != 0 {
+			t.Fatalf("decode %q = %+v, want nil", arg, items)
 		}
+	}
+	if items := ToolResultItemsWithMode(ToolBase64, ToolModeEncode, "", now); len(items) != 0 {
+		t.Fatalf("encode empty = %+v, want nil", items)
+	}
+	// 模式不再通过输入文本里的 -d 前缀表达，编码模式按字面量处理。
+	items = ToolResultItemsWithMode(ToolBase64, ToolModeEncode, "-d hello", now)
+	if len(items) != 1 || items[0].CopyText != "LWQgaGVsbG8=" {
+		t.Fatalf("literal -d encode = %+v", items)
 	}
 }
 
@@ -246,32 +259,46 @@ func TestUUIDTool(t *testing.T) {
 
 func TestHashTool(t *testing.T) {
 	now := time.Now()
-	sha256Sum := sha256.Sum256([]byte("hello"))
-	sha1Sum := sha1.Sum([]byte("hello"))
-	md5Sum := md5.Sum([]byte("hello"))
+	data := []byte("hello")
+	md5Sum := md5.Sum(data)
+	sha1Sum := sha1.Sum(data)
+	sha224Sum := sha256.Sum224(data)
+	sha256Sum := sha256.Sum256(data)
+	sha384Sum := sha512.Sum384(data)
+	sha512Sum := sha512.Sum512(data)
 	cases := []struct {
-		arg  string
-		want string
+		label string
+		sum   []byte
 	}{
-		{"hello", hex.EncodeToString(sha256Sum[:])},
-		{"sha256 hello", hex.EncodeToString(sha256Sum[:])},
-		{"sha1 hello", hex.EncodeToString(sha1Sum[:])},
-		{"md5 hello", hex.EncodeToString(md5Sum[:])},
-		{"MD5 hello", hex.EncodeToString(md5Sum[:])},
+		{"MD5", md5Sum[:]},
+		{"SHA-1", sha1Sum[:]},
+		{"SHA-224", sha224Sum[:]},
+		{"SHA-256", sha256Sum[:]},
+		{"SHA-384", sha384Sum[:]},
+		{"SHA-512", sha512Sum[:]},
 	}
-	for _, tc := range cases {
-		items := ToolResultItems(ToolHash, tc.arg, now)
-		if len(items) != 1 || items[0].CopyText != tc.want || items[0].Name != tc.want {
-			t.Fatalf("ToolResultItems(hash, %q) = %+v, want %q", tc.arg, items, tc.want)
+	items := ToolResultItems(ToolHash, "hello", now)
+	if len(items) != len(cases) {
+		t.Fatalf("hash items = %d, want %d: %+v", len(items), len(cases), items)
+	}
+	for index, tc := range cases {
+		want := hex.EncodeToString(tc.sum)
+		item := items[index]
+		if item.Id != ItemId("tool:hash:"+strconv.Itoa(index)) ||
+			item.CopyText != want || item.Name != tc.label+": "+want || item.Size != -1 {
+			t.Fatalf("hash item %d = %+v, want %s %s", index, item, tc.label, want)
 		}
 	}
-	for _, arg := range []string{"", " ", "md5", "sha1 ", "sha256 "} {
+	// 不再把首词 md5/sha1/sha256 当作算法选择，始终哈希完整输入文本。
+	items = ToolResultItems(ToolHash, "md5 hello", now)
+	want := md5.Sum([]byte("md5 hello"))
+	if len(items) != len(cases) || items[0].CopyText != hex.EncodeToString(want[:]) {
+		t.Fatalf("hash literal text = %+v", items)
+	}
+	for _, arg := range []string{"", " ", "   "} {
 		if items := ToolResultItems(ToolHash, arg, now); len(items) != 0 {
-			t.Fatalf("ToolResultItems(hash, %q) = %+v, want nil", arg, items)
+			t.Fatalf("hash %q = %+v, want nil", arg, items)
 		}
-	}
-	if items := ToolResultItems("unknown", "hello", now); len(items) != 0 {
-		t.Fatalf("unknown tool = %+v", items)
 	}
 }
 

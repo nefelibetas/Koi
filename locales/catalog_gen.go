@@ -2096,28 +2096,64 @@ func (msgs Messages) ToolBase64Name() string {
 	return Catalog.Format(msgs.locale, "toolBase64Name", nil)
 }
 
-// ToolBase64Description says "文本编码，或输入 -d 解码"
+// ToolBase64Description says "文本编码或解码，在输入框右侧切换模式"
 // in the language the app shows.
 func ToolBase64Description() string {
 	return i18n.Say(func(l string) string { return In(l).ToolBase64Description() })
 }
 
-// ToolBase64Description says "文本编码，或输入 -d 解码"
+// ToolBase64Description says "文本编码或解码，在输入框右侧切换模式"
 // in the language of msgs.
 func (msgs Messages) ToolBase64Description() string {
 	return Catalog.Format(msgs.locale, "toolBase64Description", nil)
 }
 
-// ToolBase64Placeholder says "输入文本编码，或 -d 解码"
+// ToolBase64Placeholder says "输入要编码的文本"
 // in the language the app shows.
 func ToolBase64Placeholder() string {
 	return i18n.Say(func(l string) string { return In(l).ToolBase64Placeholder() })
 }
 
-// ToolBase64Placeholder says "输入文本编码，或 -d 解码"
+// ToolBase64Placeholder says "输入要编码的文本"
 // in the language of msgs.
 func (msgs Messages) ToolBase64Placeholder() string {
 	return Catalog.Format(msgs.locale, "toolBase64Placeholder", nil)
+}
+
+// ToolBase64DecodePlaceholder says "输入要解码的 Base64 文本"
+// in the language the app shows.
+func ToolBase64DecodePlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).ToolBase64DecodePlaceholder() })
+}
+
+// ToolBase64DecodePlaceholder says "输入要解码的 Base64 文本"
+// in the language of msgs.
+func (msgs Messages) ToolBase64DecodePlaceholder() string {
+	return Catalog.Format(msgs.locale, "toolBase64DecodePlaceholder", nil)
+}
+
+// ToolBase64Encode says "编码"
+// in the language the app shows.
+func ToolBase64Encode() string {
+	return i18n.Say(func(l string) string { return In(l).ToolBase64Encode() })
+}
+
+// ToolBase64Encode says "编码"
+// in the language of msgs.
+func (msgs Messages) ToolBase64Encode() string {
+	return Catalog.Format(msgs.locale, "toolBase64Encode", nil)
+}
+
+// ToolBase64Decode says "解码"
+// in the language the app shows.
+func ToolBase64Decode() string {
+	return i18n.Say(func(l string) string { return In(l).ToolBase64Decode() })
+}
+
+// ToolBase64Decode says "解码"
+// in the language of msgs.
+func (msgs Messages) ToolBase64Decode() string {
+	return Catalog.Format(msgs.locale, "toolBase64Decode", nil)
 }
 
 // ToolUUIDName says "UUID"
@@ -2168,25 +2204,25 @@ func (msgs Messages) ToolHashName() string {
 	return Catalog.Format(msgs.locale, "toolHashName", nil)
 }
 
-// ToolHashDescription says "SHA-256，可加 md5/sha1/sha256 前缀"
+// ToolHashDescription says "同时输出 MD5、SHA-1、SHA-224、SHA-256、SHA-384、SHA-512"
 // in the language the app shows.
 func ToolHashDescription() string {
 	return i18n.Say(func(l string) string { return In(l).ToolHashDescription() })
 }
 
-// ToolHashDescription says "SHA-256，可加 md5/sha1/sha256 前缀"
+// ToolHashDescription says "同时输出 MD5、SHA-1、SHA-224、SHA-256、SHA-384、SHA-512"
 // in the language of msgs.
 func (msgs Messages) ToolHashDescription() string {
 	return Catalog.Format(msgs.locale, "toolHashDescription", nil)
 }
 
-// ToolHashPlaceholder says "输入文本，可先写 md5/sha1/sha256"
+// ToolHashPlaceholder says "输入文本，按 Enter 复制对应算法的哈希"
 // in the language the app shows.
 func ToolHashPlaceholder() string {
 	return i18n.Say(func(l string) string { return In(l).ToolHashPlaceholder() })
 }
 
-// ToolHashPlaceholder says "输入文本，可先写 md5/sha1/sha256"
+// ToolHashPlaceholder says "输入文本，按 Enter 复制对应算法的哈希"
 // in the language of msgs.
 func (msgs Messages) ToolHashPlaceholder() string {
 	return Catalog.Format(msgs.locale, "toolHashPlaceholder", nil)

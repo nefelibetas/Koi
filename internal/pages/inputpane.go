@@ -178,6 +178,13 @@ func (inputPane *InputPane) View() ui.Element {
 								})
 							})
 					})
+					// Base64 工具在输入框右侧显示编码/解码切换控件。
+					ui.Show(inputPane.isBase64Tool, func() {
+						ui.Row().Style(design.SearchToolMode).Children(func() {
+							inputPane.base64ModeOption(launcher.ToolModeEncode, locales.ToolBase64Encode())
+							inputPane.base64ModeOption(launcher.ToolModeDecode, locales.ToolBase64Decode())
+						})
+					})
 					// Escape 由窗口快捷键处理：输入框先拿到它，若输入框不消费，
 					// 搜索模式选择器之类的浮层会先关闭，最后才轮到这里的逻辑。
 					ui.Shortcut(0, ui.KeyEscape, inputPane.escape)
@@ -296,8 +303,8 @@ func (inputPane *InputPane) isWebSearchMode() bool {
 func (inputPane *InputPane) placeholder() string {
 	page := inputPane.pageState.Get()
 	if page.Kind == launcher.PageTools && page.Tool != "" {
-		if tool, ok := launcher.FindTool(page.Tool); ok {
-			return tool.Placeholder
+		if hint := launcher.ToolHintWithMode(page.Tool, page.ToolMode); hint != "" {
+			return hint
 		}
 	}
 	if inputPane.isWebSearchMode() {
@@ -325,6 +332,49 @@ func (inputPane *InputPane) activeToolDef() (launcher.ToolDef, bool) {
 		return launcher.ToolDef{}, false
 	}
 	return launcher.FindTool(page.Tool)
+}
+
+// isBase64Tool 报告当前是否处于 Base64 工具模式，供模式切换控件绑定使用。
+func (inputPane *InputPane) isBase64Tool() bool {
+	page := inputPane.pageState.Get()
+	return page.Kind == launcher.PageTools && page.Tool == launcher.ToolBase64
+}
+
+// activeBase64Mode 返回当前 Base64 模式，空值按默认的编码处理。
+func (inputPane *InputPane) activeBase64Mode() string {
+	return launcher.NormalizeBase64Mode(inputPane.pageState.Get().ToolMode)
+}
+
+// base64ModeOption 是输入框右侧的一个 Base64 模式选项（编码/解码）。
+func (inputPane *InputPane) base64ModeOption(mode, label string) {
+	ui.Box().
+		Style(design.SearchToolModeOption, style.Dynamic(func() style.Attr {
+			if inputPane.isBase64Tool() && inputPane.activeBase64Mode() == mode {
+				return design.SearchToolModeOptionActive
+			}
+			return style.Attr{}
+		})).
+		Label(label).
+		OnClick(func() { inputPane.setBase64Mode(mode) }).
+		Children(func() {
+			ui.Text(label)
+		})
+}
+
+// setBase64Mode 切换 Base64 工具的编码/解码模式并保留当前输入内容。
+func (inputPane *InputPane) setBase64Mode(mode string) {
+	normalized := launcher.NormalizeBase64Mode(mode)
+	page := inputPane.pageState.Peek()
+	if page.Kind != launcher.PageTools || page.Tool != launcher.ToolBase64 {
+		return
+	}
+	if launcher.NormalizeBase64Mode(page.ToolMode) == normalized {
+		inputPane.Focus()
+		return
+	}
+	page.ToolMode = normalized
+	inputPane.pageState.Set(page)
+	inputPane.Focus()
 }
 
 // showsFilterButton 报告是否显示输入框右侧的过滤设置按钮。过滤条件只在

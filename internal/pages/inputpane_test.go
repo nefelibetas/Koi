@@ -318,6 +318,65 @@ func TestToolTriggerOnSpaceEnterToolMode(t *testing.T) {
 	})
 }
 
+func TestBase64ModeToggleInInputBar(t *testing.T) {
+	query := ui.NewSignal("")
+	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
+	engine := ui.NewSignal(launcher.DefaultSearchEngineId)
+	engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
+	pane := NewInputPane(query, page, newTestFilters(), ui.NewSignal(false), engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, nil)
+	tt := ui.NewTester(func() { pane.View() }, 560, 240)
+	defer tt.Close()
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if err := tt.Focus("搜索"); err != nil {
+		t.Fatal(err)
+	}
+
+	tt.Type(">b64 ")
+	tt.Frame()
+	if got := page.Peek(); got.Kind != launcher.PageTools || got.Tool != launcher.ToolBase64 {
+		t.Fatalf("page after b64 trigger = %+v", got)
+	}
+	if _, ok := tt.Find("编码"); !ok {
+		t.Fatalf("encode option missing: %v", tt.Texts())
+	}
+	if _, ok := tt.Find("解码"); !ok {
+		t.Fatalf("decode option missing: %v", tt.Texts())
+	}
+	if _, ok := tt.Find("过滤设置"); ok {
+		t.Fatal("filter button shown in base64 tool mode")
+	}
+
+	tt.Type("aGVsbG8=")
+	tt.Frame()
+	if err := tt.Click("解码"); err != nil {
+		t.Fatalf("click decode: %v", err)
+	}
+	if got := page.Peek(); got.ToolMode != launcher.ToolModeDecode || got.Tool != launcher.ToolBase64 {
+		t.Fatalf("page after decode click = %+v", got)
+	}
+	if got := query.Peek(); got != "aGVsbG8=" {
+		t.Fatalf("query after mode switch = %q", got)
+	}
+	if !tt.Focused("搜索") {
+		t.Fatal("search input lost focus after mode switch")
+	}
+
+	if err := tt.Click("编码"); err != nil {
+		t.Fatalf("click encode: %v", err)
+	}
+	if got := page.Peek(); got.ToolMode != launcher.ToolModeEncode {
+		t.Fatalf("page after encode click = %+v", got)
+	}
+
+	// 其它工具不显示 Base64 模式切换控件。
+	page.Set(launcher.PageState{Kind: launcher.PageTools, Tool: launcher.ToolCalc})
+	tt.Frame()
+	if _, ok := tt.Find("解码"); ok {
+		t.Fatalf("base64 mode toggle shown for calc: %v", tt.Texts())
+	}
+}
+
 func TestClear(t *testing.T) {
 	query := ui.NewSignal("")
 	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})

@@ -857,7 +857,7 @@ func (contentPane *ContentPane) emptyText() string {
 	case page.Kind == launcher.PageTools:
 		if page.Tool != "" {
 			if strings.TrimSpace(contentPane.query.Get()) == "" {
-				if hint := launcher.ToolHint(page.Tool); hint != "" {
+				if hint := launcher.ToolHintWithMode(page.Tool, page.ToolMode); hint != "" {
 					return hint
 				}
 			}

@@ -81,6 +81,33 @@ var (
 		style.Padding(SpaceXS, SpaceXS),
 		style.NoShrink(true),
 	)
+	// SearchToolMode 是工具模式下输入框右侧的模式切换控件（如 Base64 的
+	// 编码/解码切换）外框。
+	SearchToolMode = style.Of(
+		style.Direction(style.Horizontal),
+		style.Align(style.Center),
+		style.Gap(2),
+		style.Padding(2),
+		style.Radius(RadiusMedium),
+		style.Background(FieldSurface),
+		style.NoShrink(true),
+	)
+	// SearchToolModeOption 是模式切换控件中的一个选项。
+	SearchToolModeOption = style.Of(
+		style.Padding(SpaceXS, SpaceSM),
+		style.Radius(RadiusSmall),
+		style.FontSize(FontCaption),
+		style.TextColor(TextMuted),
+		style.Hover(style.Background(RowHover)),
+		style.Cursor(style.CursorPointer),
+		MotionColors,
+	)
+	// SearchToolModeOptionActive 是当前选中的模式选项。
+	SearchToolModeOptionActive = style.Of(
+		style.Background(RowSelected),
+		style.TextColor(Accent),
+		style.FontWeight(style.Bold),
+	)
 	// SearchFilterButton 是搜索栏输入框右侧的过滤设置按钮。
 	SearchFilterButton = style.Of(
 		style.Direction(style.Horizontal),

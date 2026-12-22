@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -27,6 +28,20 @@ const (
 	ToolUUID      = "uuid"
 	ToolHash      = "hash"
 )
+
+// Base64 工具的模式由输入框右侧的切换控件决定，保存在 PageState.ToolMode。
+const (
+	ToolModeEncode = "encode"
+	ToolModeDecode = "decode"
+)
+
+// NormalizeBase64Mode 把工具模式归一化为编码或解码，空值默认编码。
+func NormalizeBase64Mode(mode string) string {
+	if mode == ToolModeDecode {
+		return ToolModeDecode
+	}
+	return ToolModeEncode
+}
 
 // ToolDef 描述一个内置小工具。名字、说明和占位符在调用时按当前语言生成，
 // 语言切换后重新调用 Tools 即可得到新文案。
@@ -59,6 +74,14 @@ func FindTool(token string) (ToolDef, bool) {
 
 // ToolHint 返回指定工具在打开后输入框里的提示文案，供空态与占位符使用。
 func ToolHint(toolID string) string {
+	return ToolHintWithMode(toolID, "")
+}
+
+// ToolHintWithMode 按工具模式返回提示文案；Base64 解码模式使用单独提示。
+func ToolHintWithMode(toolID, mode string) string {
+	if toolID == ToolBase64 && NormalizeBase64Mode(mode) == ToolModeDecode {
+		return locales.ToolBase64DecodePlaceholder()
+	}
 	tool, ok := toolByID(toolID)
 	if !ok {
 		return ""
@@ -198,17 +221,23 @@ func ToolChoices(filter string) []ContentItem {
 // ToolResultItems 根据具体工具和输入参数生成结果条目。解析失败或参数
 // 不完整时返回 nil，由页面空态提示用户。
 func ToolResultItems(toolID, arg string, now time.Time) []ContentItem {
+	return ToolResultItemsWithMode(toolID, "", arg, now)
+}
+
+// ToolResultItemsWithMode 与 ToolResultItems 相同，并按工具模式生成结果：
+// Base64 工具根据 mode 选择编码或解码，其它工具忽略 mode。
+func ToolResultItemsWithMode(toolID, mode, arg string, now time.Time) []ContentItem {
 	switch toolID {
 	case ToolCalc:
 		return calcToolResult(arg)
 	case ToolTimestamp:
 		return timestampTool(strings.TrimSpace(arg), now)
 	case ToolBase64:
-		return base64Tool(strings.TrimSpace(arg))
+		return base64Tool(strings.TrimSpace(arg), mode)
 	case ToolUUID:
 		return uuidTool()
 	case ToolHash:
-		return hashToolArg(arg)
+		return hashToolResults(arg)
 	default:
 		return nil
 	}
@@ -310,29 +339,20 @@ func parseTimestampDate(arg string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func base64Tool(arg string) []ContentItem {
-	if arg == "" || arg == "-d" {
+func base64Tool(arg, mode string) []ContentItem {
+	if arg == "" {
 		return nil
 	}
-	decode := false
-	payload := arg
-	if strings.HasPrefix(arg, "-d ") {
-		decode = true
-		payload = strings.TrimSpace(arg[3:])
+	if NormalizeBase64Mode(mode) == ToolModeDecode {
+		decoded, ok := decodeBase64(arg)
+		if !ok || !utf8.Valid(decoded) {
+			return nil
+		}
+		text := string(decoded)
+		return []ContentItem{toolItem(ToolBase64, 0, toolDisplayText(text), text)}
 	}
-	if payload == "" {
-		return nil
-	}
-	if !decode {
-		encoded := base64.StdEncoding.EncodeToString([]byte(payload))
-		return []ContentItem{toolItem(ToolBase64, 0, encoded, encoded)}
-	}
-	decoded, ok := decodeBase64(payload)
-	if !ok || !utf8.Valid(decoded) {
-		return nil
-	}
-	text := string(decoded)
-	return []ContentItem{toolItem(ToolBase64, 0, toolDisplayText(text), text)}
+	encoded := base64.StdEncoding.EncodeToString([]byte(arg))
+	return []ContentItem{toolItem(ToolBase64, 0, encoded, encoded)}
 }
 
 func decodeBase64(payload string) ([]byte, bool) {
@@ -375,44 +395,35 @@ func uuidTool() []ContentItem {
 	return []ContentItem{toolItem(ToolUUID, 0, value, value)}
 }
 
-// hashToolArg 解析哈希工具的参数：可选的首词 md5/sha1/sha256 选择算法，
-// 其余文本作为摘要内容；省略算法时使用 SHA-256。
-func hashToolArg(arg string) []ContentItem {
-	trimmed := strings.TrimSpace(arg)
-	if trimmed == "" {
-		return nil
-	}
-	switch strings.ToLower(trimmed) {
-	case "md5", "sha1", "sha256":
-		// 只输入算法名还没输入内容时不生成结果。
-		return nil
-	}
-	algorithm := "sha256"
-	payload := trimmed
-	if first, rest, found := strings.Cut(trimmed, " "); found {
-		switch strings.ToLower(first) {
-		case "md5", "sha1", "sha256":
-			algorithm = strings.ToLower(first)
-			payload = strings.TrimSpace(rest)
-		default:
-			payload = trimmed
-		}
-	}
+// hashToolResults 对输入文本同时计算常见哈希算法，每个算法生成一条结果；
+// 行名称带算法标签，复制内容为完整十六进制摘要。
+func hashToolResults(arg string) []ContentItem {
+	payload := strings.TrimSpace(arg)
 	if payload == "" {
 		return nil
 	}
-	var sum []byte
-	switch algorithm {
-	case "md5":
-		digest := md5.Sum([]byte(payload))
-		sum = digest[:]
-	case "sha1":
-		digest := sha1.Sum([]byte(payload))
-		sum = digest[:]
-	default:
-		digest := sha256.Sum256([]byte(payload))
-		sum = digest[:]
+	data := []byte(payload)
+	md5Sum := md5.Sum(data)
+	sha1Sum := sha1.Sum(data)
+	sha224Sum := sha256.Sum224(data)
+	sha256Sum := sha256.Sum256(data)
+	sha384Sum := sha512.Sum384(data)
+	sha512Sum := sha512.Sum512(data)
+	digests := []struct {
+		label string
+		sum   []byte
+	}{
+		{"MD5", md5Sum[:]},
+		{"SHA-1", sha1Sum[:]},
+		{"SHA-224", sha224Sum[:]},
+		{"SHA-256", sha256Sum[:]},
+		{"SHA-384", sha384Sum[:]},
+		{"SHA-512", sha512Sum[:]},
 	}
-	value := hex.EncodeToString(sum)
-	return []ContentItem{toolItem(ToolHash, 0, value, value)}
+	items := make([]ContentItem, 0, len(digests))
+	for index, digest := range digests {
+		value := hex.EncodeToString(digest.sum)
+		items = append(items, toolItem(ToolHash, index, digest.label+": "+value, value))
+	}
+	return items
 }

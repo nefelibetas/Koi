@@ -488,6 +488,30 @@ func TestWatchResultsToolMode(t *testing.T) {
 	if got := results.Peek(); len(got) != 2 || got[0].Id != "tool:ts:0" || got[1].Id != "tool:ts:1" {
 		t.Fatalf("timestamp tool results = %+v", got)
 	}
+
+	// Base64 默认编码，切换 ToolMode 后解码并保留输入内容。
+	page.Set(launcher.PageState{Kind: launcher.PageTools, Tool: launcher.ToolBase64})
+	query.Set("hello")
+	tt.Frame()
+	if got := results.Peek(); len(got) != 1 || got[0].CopyText != "aGVsbG8=" {
+		t.Fatalf("base64 encode results = %+v", got)
+	}
+	page.Set(launcher.PageState{Kind: launcher.PageTools, Tool: launcher.ToolBase64, ToolMode: launcher.ToolModeDecode})
+	query.Set("aGVsbG8=")
+	tt.Frame()
+	if got := results.Peek(); len(got) != 1 || got[0].CopyText != "hello" || got[0].Name != "hello" {
+		t.Fatalf("base64 decode results = %+v", got)
+	}
+
+	// 哈希工具同时返回六种算法结果，每行带算法标签。
+	page.Set(launcher.PageState{Kind: launcher.PageTools, Tool: launcher.ToolHash})
+	query.Set("hello")
+	tt.Frame()
+	got = results.Peek()
+	if len(got) != 6 || got[0].CopyText != "5d41402abc4b2a76b9719d911017c592" ||
+		got[0].Name != "MD5: 5d41402abc4b2a76b9719d911017c592" || got[5].Id != "tool:hash:5" {
+		t.Fatalf("hash tool results = %+v", got)
+	}
 }
 
 func TestActivateToolChoiceEntersToolMode(t *testing.T) {

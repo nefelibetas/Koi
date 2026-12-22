@@ -41,11 +41,13 @@ const (
 )
 
 // PageState 是主面板的完整页面状态。Section 只在 Kind 为 PageHomeSearch
-// 时有意义；Tool 只在 Kind 为 PageTools 时有意义，为空表示工具选择列表。
+// 时有意义；Tool 只在 Kind 为 PageTools 时有意义，为空表示工具选择列表；
+// ToolMode 只在具体工具模式下有意义（目前用于 Base64 的编码/解码切换）。
 type PageState struct {
-	Kind    PageKind
-	Section SearchSection
-	Tool    string
+	Kind     PageKind
+	Section  SearchSection
+	Tool     string
+	ToolMode string
 }
 
 // IsExplicitMode 报告当前是否为可通过动作项进入的显式搜索模式。

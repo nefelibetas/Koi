@@ -502,6 +502,7 @@ func (l *Launcher) watchResults() {
 		query          string
 		kind           launcher.PageKind
 		tool           string
+		toolMode       string
 		version        int
 		filesVersion   int
 		filesLimit     int
@@ -516,6 +517,7 @@ func (l *Launcher) watchResults() {
 				query:          l.Query.Get(),
 				kind:           page.Kind,
 				tool:           page.Tool,
+				toolMode:       page.ToolMode,
 				version:        l.Apps.Version.Get(),
 				filesVersion:   l.Files.Version.Get(),
 				filesLimit:     l.fileLimit.Get(),
@@ -618,7 +620,7 @@ func (l *Launcher) watchResults() {
 				}
 			case launcher.PageTools:
 				if s.tool != "" {
-					l.Results.Set(launcher.ToolResultItems(s.tool, s.query, now))
+					l.Results.Set(launcher.ToolResultItemsWithMode(s.tool, s.toolMode, s.query, now))
 				} else {
 					l.Results.Set(launcher.ToolChoices(s.query))
 				}
