@@ -12,6 +12,12 @@ var (
 		style.Background(PanelTint),
 	)
 
+	// SearchArea 是搜索栏与过滤条件标记行的竖向容器。
+	SearchArea = style.Of(
+		style.Direction(style.Vertical),
+		style.Width(style.Fill),
+		style.NoShrink(true),
+	)
 	// SearchBar 是搜索框所在的行。
 	SearchBar = style.Of(
 		style.Direction(style.Horizontal),
@@ -43,6 +49,50 @@ var (
 		style.Focused(style.BorderColor(style.Transparent)),
 		style.Hover(style.BorderColor(style.Transparent)),
 		MotionFade,
+	)
+
+	// SearchFilters 是搜索栏下方的过滤条件标记行。
+	SearchFilters = style.Of(
+		style.Direction(style.Horizontal),
+		style.Width(style.Fill),
+		style.Align(style.Center),
+		style.Gap(SpaceXS),
+		style.Padding(0, SpaceMD, SpaceSM, SpaceMD),
+		style.NoShrink(true),
+	)
+	// SearchFilterChip 是一个过滤条件标记：转化后的文案加移除按钮。
+	SearchFilterChip = style.Of(
+		style.Direction(style.Horizontal),
+		style.Align(style.Center),
+		style.Gap(SpaceXS),
+		style.Padding(SpaceXS, SpaceSM),
+		style.Radius(RadiusMedium),
+		style.Background(FieldSurface),
+		style.NoShrink(true),
+	)
+	// SearchFilterChipText 是过滤条件标记里的文案。
+	SearchFilterChipText = style.Of(
+		style.FontSize(FontCaption),
+		style.TextColor(Text),
+		style.SingleLine(true),
+	)
+	// SearchFilterClose 是过滤条件标记里的移除按钮。
+	SearchFilterClose = style.Of(
+		style.Direction(style.Horizontal),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Width(16),
+		style.Height(16),
+		style.Radius(RadiusSmall),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(RowHover)),
+		MotionColors,
+	)
+	// SearchFilterCloseIcon 是过滤条件移除按钮里的关闭图标。
+	SearchFilterCloseIcon = style.Of(
+		style.Width(10),
+		style.Height(10),
+		style.TextColor(TextMuted),
 	)
 
 	// SearchEngineTrigger 是网页模式下搜索栏右侧的搜索引擎选择器。
@@ -684,6 +734,13 @@ var (
 	SettingsRowHint = style.Of(
 		style.FontSize(FontCaption),
 		style.TextColor(TextMuted),
+	)
+	// SettingsRowValue 是诊断等设置项右侧的值文本。
+	SettingsRowValue = style.Of(
+		style.FontSize(FontBody),
+		style.TextColor(TextMuted),
+		style.SingleLine(true),
+		style.NoShrink(true),
 	)
 	// SettingsError 是设置项失败时的提示。
 	SettingsError = style.Of(

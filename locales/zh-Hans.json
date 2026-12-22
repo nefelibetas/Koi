@@ -324,5 +324,32 @@
 	},
 	"@settingsFileDialogSearchHint": {
 		"description": "设置页中的文件选择框搜索开关说明。"
-	}
+	},
+	"searchFilterType": "类型",
+	"searchFilterIn": "位置",
+	"searchFilterSize": "大小",
+	"searchFilterDate": "时间",
+	"searchFilterToday": "今天",
+	"searchFilterYesterday": "昨天",
+	"searchFilterWeek": "最近一周",
+	"searchFilterMonth": "最近一月",
+	"searchFilterDays": "最近 {n} 天",
+	"searchFilterDir": "文件夹",
+	"searchFilterFile": "文件",
+	"searchFilterExclude": "排除",
+	"searchFilterRemove": "移除过滤条件",
+	"settingsDiagnostics": "索引与诊断",
+	"diagnosticsEntries": "索引条目",
+	"diagnosticsExcluded": "忽略规则排除",
+	"diagnosticsIgnoredRules": "启用忽略规则",
+	"diagnosticsIgnoredValue": "{n} 项",
+	"diagnosticsVolumes": "卷与 USN",
+	"diagnosticsNoVolumes": "索引尚未加载",
+	"diagnosticsVolumeActive": "{entries} 条 · USN 增量正常",
+	"diagnosticsVolumeInactive": "{entries} 条 · USN 不可用",
+	"diagnosticsDatabase": "索引缓存",
+	"diagnosticsNoDatabase": "尚无缓存文件",
+	"diagnosticsLastSaved": "上次保存 {time}",
+	"diagnosticsMemory": "进程内存（工作集 / 专用）",
+	"diagnosticsItemsValue": "{n} 条"
 }

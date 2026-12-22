@@ -3,8 +3,12 @@ package pages
 
 import (
 	"math"
+	"slices"
+	"strconv"
+	"strings"
 
 	"koi/internal/design"
+	"koi/internal/files"
 	"koi/internal/icons"
 	"koi/internal/launcher"
 	"koi/locales"
@@ -21,6 +25,7 @@ type InputPane struct {
 	input          *ui.TextInputElement
 	query          *ui.Signal[string]
 	pageState      *ui.Signal[launcher.PageState]
+	filters        *ui.Signal[[]files.Filter]
 	searchEngine   *ui.Signal[string]
 	engines        *ui.Signal[[]launcher.SearchEngine]
 	adding         *ui.Signal[bool]
@@ -33,6 +38,8 @@ type InputPane struct {
 	onSubmit func()
 	// onExit 是主页根页面且查询为空时退出启动器的行为。
 	onExit func()
+	// parsing 标记正在移除已识别的语法 token，避免 OnChange 重入。
+	parsing bool
 }
 
 // NewInputPane 连接 app 持有的查询、页面状态和搜索引擎信号，并接收 Enter
@@ -40,6 +47,7 @@ type InputPane struct {
 func NewInputPane(
 	query *ui.Signal[string],
 	pageState *ui.Signal[launcher.PageState],
+	filters *ui.Signal[[]files.Filter],
 	searchEngine *ui.Signal[string],
 	engines *ui.Signal[[]launcher.SearchEngine],
 	adding *ui.Signal[bool],
@@ -53,6 +61,7 @@ func NewInputPane(
 	return &InputPane{
 		query:               query,
 		pageState:           pageState,
+		filters:             filters,
 		searchEngine:        searchEngine,
 		engines:             engines,
 		adding:              adding,
@@ -69,52 +78,62 @@ func NewInputPane(
 // 输入框，网页模式下输入框右侧还有搜索引擎选择器。输入框始终保持焦点，
 // ↑/↓ 由 ContentPane 的窗口快捷键处理。
 func (inputPane *InputPane) View() ui.Element {
-	return ui.Row().
-		Style(design.SearchBar).
+	return ui.Column().
+		Style(design.SearchArea).
 		Children(func() {
-			ui.Row().Style(design.SearchPrefix).Children(func() {
-				ui.Show(inputPane.showsBack, func() {
-					ui.Icon(icons.Back).
-						Style(design.SearchIcon, style.Cursor(style.CursorPointer)).
-						OnClick(func() {
-							// 表单打开时，返回先取消添加，而不是切回主页后
-							// 把表单留在原处。
+			ui.Row().
+				Style(design.SearchBar).
+				Children(func() {
+					ui.Row().Style(design.SearchPrefix).Children(func() {
+						ui.Show(inputPane.showsBack, func() {
+							ui.Icon(icons.Back).
+								Style(design.SearchIcon, style.Cursor(style.CursorPointer)).
+								OnClick(func() {
+									// 表单打开时，返回先取消添加，而不是切回主页后
+									// 把表单留在原处。
+									if inputPane.formOpen() {
+										inputPane.cancelForm()
+										return
+									}
+									// 返回主页时清除文件过滤条件；如果输入框里还有查询，
+									// app 的页面状态联动会把它转成主页混合搜索结果。
+									inputPane.clearFilters()
+									inputPane.pageState.Set(launcher.PageState{Kind: launcher.PageHome})
+								})
+						})
+						ui.Icon(inputPane.modeIcon).Style(design.SearchIcon)
+					})
+					inputPane.input = ui.TextInput(inputPane.query).
+						Placeholder(inputPane.placeholder).
+						OnSubmit(func() {
 							if inputPane.formOpen() {
-								inputPane.cancelForm()
 								return
 							}
-							// 回到主页根页面；如果输入框里还有查询，app 的页面
-							// 状态联动会把它转成主页混合搜索结果。
-							inputPane.pageState.Set(launcher.PageState{Kind: launcher.PageHome})
+							if inputPane.onSubmit != nil {
+								inputPane.onSubmit()
+							}
 						})
+					inputPane.input.OnChange(inputPane.handleChange)
+					inputPane.input.OnTextKey(inputPane.handleTextKey)
+					inputPane.input.Label(locales.Search)
+					inputPane.input.Style(design.SearchInput, style.Dynamic(func() style.Attr {
+						// 添加表单打开时搜索框只读，不再显示文本光标，避免看起来可编辑。
+						if inputPane.formOpenGet() {
+							return style.Cursor(style.CursorDefault)
+						}
+						return style.Attr{}
+					}))
+					// 添加表单打开时，搜索框只读，用户不能继续输入关键词。
+					inputPane.input.ReadOnly(inputPane.formOpenGet)
+					// Escape 由窗口快捷键处理：输入框先拿到它，若输入框不消费，
+					// 搜索模式选择器之类的浮层会先关闭，最后才轮到这里的逻辑。
+					ui.Shortcut(0, ui.KeyEscape, inputPane.escape)
+					ui.Show(inputPane.isWebSearchMode, func() {
+						inputPane.searchEngineSelect()
+					})
 				})
-				ui.Icon(inputPane.modeIcon).Style(design.SearchIcon)
-			})
-			inputPane.input = ui.TextInput(inputPane.query).
-				Placeholder(inputPane.placeholder).
-				OnSubmit(func() {
-					if inputPane.formOpen() {
-						return
-					}
-					if inputPane.onSubmit != nil {
-						inputPane.onSubmit()
-					}
-				})
-			inputPane.input.Label(locales.Search)
-			inputPane.input.Style(design.SearchInput, style.Dynamic(func() style.Attr {
-				// 添加表单打开时搜索框只读，不再显示文本光标，避免看起来可编辑。
-				if inputPane.formOpenGet() {
-					return style.Cursor(style.CursorDefault)
-				}
-				return style.Attr{}
-			}))
-			// 添加表单打开时，搜索框只读，用户不能继续输入关键词。
-			inputPane.input.ReadOnly(inputPane.formOpenGet)
-			// Escape 由窗口快捷键处理：输入框先拿到它，若输入框不消费，
-			// 搜索模式选择器之类的浮层会先关闭，最后才轮到这里的逻辑。
-			ui.Shortcut(0, ui.KeyEscape, inputPane.escape)
-			ui.Show(inputPane.isWebSearchMode, func() {
-				inputPane.searchEngineSelect()
+			ui.Show(inputPane.hasFilters, func() {
+				inputPane.filterRow()
 			})
 		})
 }
@@ -253,9 +272,171 @@ func (inputPane *InputPane) Clear() {
 	}
 }
 
-// escape 按当前页面状态决定 Escape 的行为：添加表单打开时先关闭表单；
-// 有查询先清空（主页混合搜索清空后回到主页根页面，显式模式保留当前显式
-// 页面）；查询为空时显式模式回到主页根页面，主页根页面退出启动器。
+// filterRow 是搜索栏下方的过滤条件标记行；每个标记显示转化后的文案，
+// 右侧的关闭按钮移除该条件。
+func (inputPane *InputPane) filterRow() ui.Element {
+	return ui.Row().Style(design.SearchFilters).Children(func() {
+		ui.For(
+			inputPane.filters,
+			func(filter files.Filter) string { return filter.Raw },
+			func(filter files.Filter) {
+				label := searchFilterLabel(filter)
+				ui.Row().Style(design.SearchFilterChip).Children(func() {
+					ui.Text(label).Style(design.SearchFilterChipText)
+					ui.Box().
+						Style(design.SearchFilterClose).
+						Label(label + " " + locales.SearchFilterRemove()).
+						OnClick(func() { inputPane.removeFilter(filter.Raw) }).
+						Children(func() {
+							ui.Icon(icons.WindowClose).Style(design.SearchFilterCloseIcon)
+						})
+				})
+			},
+		)
+	})
+}
+
+// searchFilterLabel 把过滤条件转成界面文案，不直接展示 ext: 之类的语法关键字。
+func searchFilterLabel(filter files.Filter) string {
+	switch filter.Kind {
+	case files.FilterExt:
+		value := strings.ToUpper(strings.ReplaceAll(filter.Value, ",", ", "))
+		return locales.SearchFilterType() + " " + value
+	case files.FilterIn:
+		return locales.SearchFilterIn() + " " + filter.Value
+	case files.FilterSize:
+		return locales.SearchFilterSize() + " " + filter.Value
+	case files.FilterDate:
+		return locales.SearchFilterDate() + " " + searchFilterDateLabel(filter)
+	case files.FilterDir:
+		return locales.SearchFilterDir()
+	case files.FilterFile:
+		return locales.SearchFilterFile()
+	case files.FilterExclude:
+		return locales.SearchFilterExclude() + " " + filter.Value
+	default:
+		return filter.Value
+	}
+}
+
+func searchFilterDateLabel(filter files.Filter) string {
+	switch filter.Value {
+	case "today":
+		return locales.SearchFilterToday()
+	case "yesterday":
+		return locales.SearchFilterYesterday()
+	case "week":
+		return locales.SearchFilterWeek()
+	case "month":
+		return locales.SearchFilterMonth()
+	}
+	if filter.Days > 0 {
+		return locales.SearchFilterDays(strconv.Itoa(filter.Days))
+	}
+	return filter.Value
+}
+
+// hasFilters 是标记行是否显示的绑定，订阅过滤条件信号。
+func (inputPane *InputPane) hasFilters() bool {
+	return inputPane.filters != nil && len(inputPane.filters.Get()) > 0
+}
+
+func (inputPane *InputPane) hasFiltersPeek() bool {
+	return inputPane.filters != nil && len(inputPane.filters.Peek()) > 0
+}
+
+// parsesFilters 报告当前页面是否把输入语法解析成文件过滤条件；只有主页
+// 混合搜索和文件搜索生效，其他模式按普通文本搜索。
+func (inputPane *InputPane) parsesFilters() bool {
+	switch inputPane.pageState.Peek().Kind {
+	case launcher.PageHome, launcher.PageHomeSearch, launcher.PageFiles:
+		return true
+	default:
+		return false
+	}
+}
+
+// handleChange 监听用户输入：以空格结束时，如果前一个词是合法的过滤
+// 条件，就把它从输入文本移到条件下标记里。未识别的词保持普通搜索。
+func (inputPane *InputPane) handleChange() {
+	if inputPane.parsing || inputPane.filters == nil || inputPane.input == nil || !inputPane.input.Valid() {
+		return
+	}
+	if inputPane.formOpen() || !inputPane.parsesFilters() || inputPane.input.Composing() {
+		return
+	}
+	start, end := inputPane.input.TextSelection()
+	if start != end || start <= 0 {
+		return
+	}
+	runes := []rune(inputPane.query.Peek())
+	if start > len(runes) || runes[start-1] != ' ' {
+		return
+	}
+	begin := start - 1
+	for begin > 0 && runes[begin-1] != ' ' {
+		begin--
+	}
+	filter, ok := files.ParseFilterToken(string(runes[begin : start-1]))
+	if !ok {
+		return
+	}
+	inputPane.parsing = true
+	inputPane.input.ReplaceText(begin, start, "")
+	inputPane.parsing = false
+	current := inputPane.filters.Peek()
+	for _, existing := range current {
+		if existing.Equal(filter) {
+			return
+		}
+	}
+	inputPane.filters.Set(append(slices.Clone(current), filter))
+}
+
+// handleTextKey 在输入框为空时用 Backspace 删除最后一个过滤条件。
+func (inputPane *InputPane) handleTextKey(k ui.TextKey) bool {
+	if k.Mods != 0 || k.Key != ui.KeyBackspace || inputPane.formOpen() || inputPane.filters == nil {
+		return false
+	}
+	if k.Text() != "" {
+		return false
+	}
+	current := inputPane.filters.Peek()
+	if len(current) == 0 {
+		return false
+	}
+	inputPane.filters.Set(slices.Clone(current[:len(current)-1]))
+	return true
+}
+
+// removeFilter 删除一个指定的过滤条件，并把焦点还给搜索框。
+func (inputPane *InputPane) removeFilter(raw string) {
+	if inputPane.filters == nil {
+		return
+	}
+	current := inputPane.filters.Peek()
+	next := make([]files.Filter, 0, len(current))
+	for _, filter := range current {
+		if filter.Raw != raw {
+			next = append(next, filter)
+		}
+	}
+	if len(next) != len(current) {
+		inputPane.filters.Set(next)
+	}
+	inputPane.Focus()
+}
+
+// clearFilters 清空全部过滤条件。
+func (inputPane *InputPane) clearFilters() {
+	if inputPane.filters != nil {
+		inputPane.filters.Set(nil)
+	}
+}
+
+// escape 按当前页面状态逐层退回：添加表单打开时先关闭表单；有关键词先
+// 清空关键词（保留过滤条件）；有过滤条件再清空过滤条件；随后显式模式
+// 回到主页根页面，主页根页面退出启动器。
 func (inputPane *InputPane) escape() {
 	if inputPane.formOpen() {
 		inputPane.cancelForm()
@@ -263,8 +444,14 @@ func (inputPane *InputPane) escape() {
 	}
 	if inputPane.query.Peek() != "" {
 		inputPane.Clear()
-		page := inputPane.pageState.Peek()
-		if page.Kind == launcher.PageHomeSearch {
+		if inputPane.pageState.Peek().Kind == launcher.PageHomeSearch && !inputPane.hasFiltersPeek() {
+			inputPane.pageState.Set(launcher.PageState{Kind: launcher.PageHome})
+		}
+		return
+	}
+	if inputPane.hasFiltersPeek() {
+		inputPane.clearFilters()
+		if inputPane.pageState.Peek().Kind == launcher.PageHomeSearch {
 			inputPane.pageState.Set(launcher.PageState{Kind: launcher.PageHome})
 		}
 		return

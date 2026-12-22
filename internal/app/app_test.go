@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"koi/internal/bookmarks"
+	"koi/internal/files"
 	"koi/internal/launcher"
 
 	"github.com/egoist/mygo/ui"
@@ -85,6 +86,51 @@ func TestWatchPageTransitions(t *testing.T) {
 	tt.Frame()
 	if got := page.Peek(); got.Kind != launcher.PageFiles {
 		t.Fatalf("explicit page changed to %+v", got)
+	}
+}
+
+func TestWatchPageTransitionsWithFilters(t *testing.T) {
+	isolateConfigDir(t)
+	query := ui.NewSignal("")
+	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
+	filters := ui.NewSignalFunc([]files.Filter(nil), filtersEqual)
+	selected := ui.NewSignal(launcher.ItemId(""))
+	l := &Launcher{Query: query, PageState: page, Filters: filters, Selected: selected}
+	tt := ui.NewTester(func() {
+		l.watchPageTransitions()
+		ui.Box()
+	}, 120, 80)
+	defer tt.Close()
+	tt.Frame()
+
+	filter, ok := files.ParseFilterToken("ext:pdf")
+	if !ok {
+		t.Fatal("ext:pdf should parse")
+	}
+	// 只有过滤条件、没有关键词也进入混合搜索，并固定文件类别。
+	filters.Set([]files.Filter{filter})
+	tt.Frame()
+	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionFiles {
+		t.Fatalf("filters only gave %+v", got)
+	}
+	// 条件存在时不允许切回应用类别。
+	l.selectMixedSection(launcher.SectionApps)
+	if got := page.Peek(); got.Section != launcher.SectionFiles {
+		t.Fatalf("switched to apps with filters: %+v", got)
+	}
+	// 清空关键词后只要还有条件就继续留在混合搜索。
+	query.Set("abc")
+	tt.Frame()
+	query.Set("")
+	tt.Frame()
+	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionFiles {
+		t.Fatalf("cleared query with filters gave %+v", got)
+	}
+	// 条件清空且没有关键词后回到主页根页面。
+	filters.Set(nil)
+	tt.Frame()
+	if got := page.Peek(); got.Kind != launcher.PageHome {
+		t.Fatalf("cleared filters gave %+v", got)
 	}
 }
 

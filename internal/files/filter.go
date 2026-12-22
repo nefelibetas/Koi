@@ -160,8 +160,15 @@ func (options FilterOptions) excludedDirName(name string) bool {
 // FilterExcluded 删除被排除目录及其全部后代条目。
 // 目录关系通过 MFT 记录号连接；父目录不在列表中的条目按顶层处理。
 func FilterExcluded(raw []RawEntry, options FilterOptions) []RawEntry {
+	filtered, _ := FilterExcludedCount(raw, options)
+	return filtered
+}
+
+// FilterExcludedCount 删除被排除目录及其全部后代条目，并返回被排除的
+// 条目数量，供设置页诊断展示忽略规则命中情况。
+func FilterExcludedCount(raw []RawEntry, options FilterOptions) ([]RawEntry, int) {
 	if len(raw) == 0 {
-		return raw
+		return raw, 0
 	}
 	dirIndex := make(map[uint32]int, len(raw)/8)
 	for i := range raw {
@@ -205,5 +212,5 @@ func FilterExcluded(raw []RawEntry, options FilterOptions) []RawEntry {
 		}
 		filtered = append(filtered, entry)
 	}
-	return filtered
+	return filtered, len(raw) - len(filtered)
 }

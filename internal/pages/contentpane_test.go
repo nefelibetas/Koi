@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"koi/internal/files"
 	"koi/internal/launcher"
 
 	"github.com/egoist/mygo/style"
@@ -13,6 +14,7 @@ import (
 type paneHarness struct {
 	query       *ui.Signal[string]
 	page        *ui.Signal[launcher.PageState]
+	filters     *ui.Signal[[]files.Filter]
 	layout      *ui.Signal[launcher.HomeLayout]
 	actions     *ui.Signal[[]launcher.ContentItem]
 	results     *ui.Signal[[]launcher.ContentItem]
@@ -61,8 +63,11 @@ func mixedTestItems(prefix string, names ...string) []launcher.ContentItem {
 func newPaneHarness(t *testing.T, layout launcher.HomeLayout, setup ...func(*ui.Theme)) *paneHarness {
 	t.Helper()
 	h := &paneHarness{
-		query:      ui.NewSignal(""),
-		page:       ui.NewSignal(launcher.PageState{Kind: launcher.PageHome}),
+		query: ui.NewSignal(""),
+		page:  ui.NewSignal(launcher.PageState{Kind: launcher.PageHome}),
+		filters: ui.NewSignalFunc([]files.Filter(nil), func(a, b []files.Filter) bool {
+			return slices.EqualFunc(a, b, files.Filter.Equal)
+		}),
 		layout:     ui.NewSignal(layout),
 		actions:    ui.NewSignalFunc(homeTestItems(), nil),
 		results:    ui.NewSignalFunc([]launcher.ContentItem(nil), nil),
@@ -81,7 +86,7 @@ func newPaneHarness(t *testing.T, layout launcher.HomeLayout, setup ...func(*ui.
 		}
 	}
 	h.inputPane = NewInputPane(
-		h.query, h.page, engine, engines, adding, addingBookmark,
+		h.query, h.page, h.filters, engine, engines, adding, addingBookmark,
 		nil, nil, nil,
 		func() {
 			if h.contentPane != nil {
@@ -93,6 +98,7 @@ func newPaneHarness(t *testing.T, layout launcher.HomeLayout, setup ...func(*ui.
 	h.contentPane = NewContentPane(ContentPaneOptions{
 		Query:          h.query,
 		PageState:      h.page,
+		Filters:        h.filters,
 		HomeLayout:     h.layout,
 		SearchEngine:   engine,
 		Engines:        engines,
@@ -510,6 +516,36 @@ func TestMixedSearchTabsAndSingleList(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	if len(h.sections) != before {
 		t.Fatalf("Tab still switched mixed sections outside mixed search: %v", h.sections)
+	}
+}
+
+func TestMixedSearchFiltersHideApps(t *testing.T) {
+	h := newPaneHarness(t, launcher.HomeLayoutList)
+	tt := h.tt
+	filter, ok := files.ParseFilterToken("ext:pdf")
+	if !ok {
+		t.Fatal("ext:pdf should parse")
+	}
+	h.query.Set("")
+	h.filters.Set([]files.Filter{filter})
+	h.mixedFiles.Set(mixedTestItems("file", "FileOne"))
+	h.page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionFiles})
+	tt.Frame()
+
+	// 存在过滤条件时只显示文件类别，应用标签消失。
+	if tt.HasText("应用 (0)") {
+		t.Fatalf("apps tab should be hidden with filters: %v", tt.Texts())
+	}
+	if !tt.HasText("文件 (1)") || !tt.HasText("FileOne") {
+		t.Fatalf("files tab missing with filters: %v", tt.Texts())
+	}
+	if err := tt.Focus("搜索"); err != nil {
+		t.Fatal(err)
+	}
+	before := len(h.sections)
+	tt.Key(0, ui.KeyTab)
+	if h.page.Peek().Section != launcher.SectionFiles || len(h.sections) != before {
+		t.Fatalf("Tab switched section with filters: page=%+v sections=%v", h.page.Peek(), h.sections)
 	}
 }
 

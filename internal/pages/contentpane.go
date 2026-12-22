@@ -22,6 +22,7 @@ import (
 type ContentPaneOptions struct {
 	Query            *ui.Signal[string]
 	PageState        *ui.Signal[launcher.PageState]
+	Filters          *ui.Signal[[]files.Filter]
 	HomeLayout       *ui.Signal[launcher.HomeLayout]
 	SearchEngine     *ui.Signal[string]
 	Engines          *ui.Signal[[]launcher.SearchEngine]
@@ -57,6 +58,7 @@ type ContentPaneOptions struct {
 type ContentPane struct {
 	query          *ui.Signal[string]
 	pageState      *ui.Signal[launcher.PageState]
+	filters        *ui.Signal[[]files.Filter]
 	homeLayout     *ui.Signal[launcher.HomeLayout]
 	searchEngine   *ui.Signal[string]
 	engines        *ui.Signal[[]launcher.SearchEngine]
@@ -105,6 +107,7 @@ func NewContentPane(opts ContentPaneOptions) *ContentPane {
 	return &ContentPane{
 		query:              opts.Query,
 		pageState:          opts.PageState,
+		filters:            opts.Filters,
 		homeLayout:         opts.HomeLayout,
 		searchEngine:       opts.SearchEngine,
 		engines:            opts.Engines,
@@ -262,7 +265,10 @@ func (contentPane *ContentPane) mixedTabs() {
 	ui.Row().Style(design.MixedTabs).Children(func() {
 		ui.Shortcut(0, ui.KeyTab, contentPane.toggleMixedSection)
 		ui.Shortcut(ui.Shift, ui.KeyTab, contentPane.toggleMixedSection)
-		contentPane.mixedTab(launcher.SectionApps, icons.Apps, locales.MixedApps(), contentPane.mixedApps)
+		// 存在文件过滤条件时只显示文件结果，应用标签不再出现。
+		ui.Show(func() bool { return !contentPane.hasFilters() }, func() {
+			contentPane.mixedTab(launcher.SectionApps, icons.Apps, locales.MixedApps(), contentPane.mixedApps)
+		})
 		contentPane.mixedTab(launcher.SectionFiles, icons.Files, locales.MixedFiles(), contentPane.mixedFiles)
 	})
 }
@@ -293,9 +299,9 @@ func (contentPane *ContentPane) mixedTab(section launcher.SearchSection, icon *u
 }
 
 // toggleMixedSection 在应用与文件两类结果之间切换；只有两个类别时
-// 正向和反向都落到另一类。
+// 正向和反向都落到另一类。存在文件过滤条件时只有文件类别，不切换。
 func (contentPane *ContentPane) toggleMixedSection() {
-	if contentPane.pageState.Peek().Kind != launcher.PageHomeSearch {
+	if contentPane.pageState.Peek().Kind != launcher.PageHomeSearch || contentPane.hasFiltersPeek() {
 		return
 	}
 	next := launcher.SectionFiles
@@ -310,6 +316,9 @@ func (contentPane *ContentPane) toggleMixedSection() {
 func (contentPane *ContentPane) chooseMixedSection(section launcher.SearchSection) {
 	page := contentPane.pageState.Peek()
 	if page.Kind != launcher.PageHomeSearch || page.Section == section {
+		return
+	}
+	if section != launcher.SectionFiles && contentPane.hasFiltersPeek() {
 		return
 	}
 	if contentPane.selectMixedSection != nil {
@@ -623,13 +632,22 @@ func (contentPane *ContentPane) visibleItems() []launcher.ContentItem {
 	case launcher.PageApps, launcher.PageClipboard:
 		return contentPane.results.Get()
 	case launcher.PageFiles:
-		if contentPane.query.Get() != "" {
+		if contentPane.query.Get() != "" || contentPane.hasFilters() {
 			return contentPane.results.Get()
 		}
 		return nil
 	default:
 		return nil
 	}
+}
+
+// hasFilters 是文件过滤条件是否存在的绑定，订阅过滤条件信号。
+func (contentPane *ContentPane) hasFilters() bool {
+	return contentPane.filters != nil && len(contentPane.filters.Get()) > 0
+}
+
+func (contentPane *ContentPane) hasFiltersPeek() bool {
+	return contentPane.filters != nil && len(contentPane.filters.Peek()) > 0
 }
 
 // isClipboardMode 报告当前是否为剪贴板历史模式；该模式使用左右分栏布局。

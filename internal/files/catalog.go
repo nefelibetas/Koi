@@ -57,6 +57,8 @@ type volumeState struct {
 	journalID     int64
 	checkpoint    int64
 	journalActive bool
+	// excluded 是扫描该卷时因启用忽略规则而排除的条目数。
+	excluded int
 	// filter 是该卷索引使用的目录排除规则，USN 增量也按它过滤。
 	filter FilterOptions
 }
@@ -303,12 +305,13 @@ func scanVolumeState(source scanner, volume ntfs.Volume, options FilterOptions) 
 	if err != nil {
 		return nil, err
 	}
-	raw = FilterExcluded(raw, options)
+	raw, excluded := FilterExcludedCount(raw, options)
 	state := &volumeState{
 		id:            volume.ID,
 		root:          volume.MountPoint,
 		base:          Build(raw),
 		journalActive: journalActive,
+		excluded:      excluded,
 		filter:        options,
 	}
 	if journalActive {
@@ -495,6 +498,121 @@ func (catalog *Catalog) SearchLimit(query string, limit int) ([]Result, bool) {
 	return results, hasMore
 }
 
+// SearchFiltered 返回最多 limit 条满足全部过滤条件的文件结果，并报告是否
+// 还有更多匹配。query 为空时按名称顺序浏览满足条件的条目；filters 为空
+// 时退化为原来的 SearchLimit。
+func (catalog *Catalog) SearchFiltered(query string, filters []Filter, limit int) ([]Result, bool) {
+	if len(filters) == 0 {
+		return catalog.SearchLimit(query, limit)
+	}
+	query = strings.TrimSpace(query)
+	if limit <= 0 {
+		return nil, false
+	}
+	catalog.mu.RLock()
+	defer catalog.mu.RUnlock()
+	if len(catalog.volumes) == 0 {
+		return nil, false
+	}
+	results := make([]Result, 0, min(limit, 64))
+	hasMore := false
+	for index, volume := range catalog.volumes {
+		remaining := limit - len(results)
+		if remaining <= 0 {
+			break
+		}
+		hits, more := volume.searchFiltered(query, filters, remaining)
+		if more {
+			hasMore = true
+		}
+		if len(hits) > remaining {
+			hits = hits[:remaining]
+		}
+		results = append(results, hits...)
+		if len(results) >= limit {
+			if !hasMore {
+				for _, rest := range catalog.volumes[index+1:] {
+					if hits, more := rest.searchFiltered(query, filters, 1); more || len(hits) > 0 {
+						hasMore = true
+						break
+					}
+				}
+			}
+			break
+		}
+	}
+	return results, hasMore
+}
+
+// VolumeStats 是单个卷的索引状态。
+type VolumeStats struct {
+	ID            string
+	Root          string
+	Entries       int
+	DeltaEntries  int
+	JournalActive bool
+	Checkpoint    int64
+	Excluded      int
+}
+
+// CatalogStats 是文件索引的只读状态快照，供设置页诊断展示。
+type CatalogStats struct {
+	Entries      int
+	Excluded     int
+	Volumes      []VolumeStats
+	IgnorePaths  []string
+	DatabasePath string
+	DatabaseSize int64
+	LastSaved    time.Time
+	WorkingSet   uint64
+	PrivateBytes uint64
+	Loading      bool
+	Error        string
+}
+
+// Stats 返回当前索引状态快照。应在主线程调用（读取 Loading 与 Error
+// 信号）；数据库大小和内存占用是采样瞬间的值。
+func (catalog *Catalog) Stats() CatalogStats {
+	catalog.mu.RLock()
+	stats := CatalogStats{
+		IgnorePaths:  append([]string(nil), catalog.filter.IgnorePaths...),
+		DatabasePath: catalog.databasePath,
+	}
+	for _, volume := range catalog.volumes {
+		if volume.base == nil {
+			continue
+		}
+		delta := volume.deltaEntryCount()
+		entries := volume.base.EntryCount() - len(volume.deleted) + delta
+		if entries < 0 {
+			entries = 0
+		}
+		stats.Entries += entries
+		stats.Excluded += volume.excluded
+		stats.Volumes = append(stats.Volumes, VolumeStats{
+			ID:            volume.id,
+			Root:          volume.root,
+			Entries:       entries,
+			DeltaEntries:  delta,
+			JournalActive: volume.journalActive,
+			Checkpoint:    volume.checkpoint,
+			Excluded:      volume.excluded,
+		})
+	}
+	catalog.mu.RUnlock()
+	stats.Loading = catalog.Loading.Peek()
+	stats.Error = catalog.Error.Peek()
+	if info, err := os.Stat(stats.DatabasePath); err == nil {
+		stats.DatabaseSize = info.Size()
+		stats.LastSaved = info.ModTime()
+	}
+	if memory, err := readProcessMemory(); err == nil {
+		stats.WorkingSet = memory.WorkingSet
+		stats.PrivateBytes = memory.PrivateBytes
+	}
+	return stats
+}
+
 func (catalog *Catalog) watch() {
 	ticker := time.NewTicker(journalPollInterval)
 	defer ticker.Stop()
@@ -627,6 +745,141 @@ func (volume *volumeState) search(query string, limit int) ([]Result, bool) {
 		results = results[:limit]
 	}
 	return results, hasMore
+}
+
+// searchFiltered 返回最多 limit 条满足过滤条件的结果，并报告是否还有更多。
+// 过滤在收集过程中生效，不会先按 limit 截断再筛选；query 为空时按名称
+// 顺序浏览全部条目。
+func (volume *volumeState) searchFiltered(query string, filters []Filter, limit int) ([]Result, bool) {
+	if volume == nil || volume.base == nil || limit <= 0 || len(filters) == 0 {
+		return nil, false
+	}
+	results := make([]Result, 0, min(limit, 64))
+	hasMore := false
+	// kept 返回 false 表示已达到上限并发现更多匹配，调用方应停止遍历。
+	kept := func(result Result) bool {
+		if len(results) >= limit {
+			hasMore = true
+			return false
+		}
+		results = append(results, result)
+		return true
+	}
+	if query == "" {
+		for ref := range volume.base.EntryCount() {
+			if result, ok := volume.filteredBaseResult(Ref(ref), filters); ok {
+				if !kept(result) {
+					break
+				}
+			}
+		}
+	} else {
+		volume.base.SearchEach(query, func(ref Ref) bool {
+			if result, ok := volume.filteredBaseResult(ref, filters); ok {
+				return kept(result)
+			}
+			return true
+		})
+	}
+	if volume.deltaIndex != nil {
+		if query == "" {
+			for ref := range volume.deltaIndex.EntryCount() {
+				if result, ok := volume.filteredDeltaResult(Ref(ref), filters); ok {
+					if !kept(result) {
+						break
+					}
+				}
+			}
+		} else {
+			volume.deltaIndex.SearchEach(query, func(ref Ref) bool {
+				if result, ok := volume.filteredDeltaResult(ref, filters); ok {
+					return kept(result)
+				}
+				return true
+			})
+		}
+	}
+	return results, hasMore
+}
+
+// filteredBaseResult 构造基础索引中的一个结果并应用过滤条件；先按名称
+// 和元数据筛选，通过后再解析完整路径，避免为不匹配的条目构造路径。
+func (volume *volumeState) filteredBaseResult(ref Ref, filters []Filter) (Result, bool) {
+	if _, deleted := volume.deleted[ref]; deleted {
+		return Result{}, false
+	}
+	entry, ok := volume.base.EntryAt(ref)
+	if !ok {
+		return Result{}, false
+	}
+	name := string(volume.base.NameBytes(entry.NameID))
+	if name == "" {
+		return Result{}, false
+	}
+	base, ok := volume.base.BaseAt(ref)
+	if !ok {
+		return Result{}, false
+	}
+	isDir := entry.EntryFlags()&FlagDirectory != 0
+	size := int64(base.Size)
+	if isDir {
+		size = -1
+	}
+	mtime := time.Unix(int64(base.MTime), 0)
+	if !matchFiltersMeta(filters, []byte(name), size, mtime, isDir) {
+		return Result{}, false
+	}
+	path, ok := volume.pathOf(name, entry.ParentRecord())
+	if !ok || !matchFiltersPath(filters, path) {
+		return Result{}, false
+	}
+	return Result{
+		Name:   name,
+		Path:   path,
+		Size:   size,
+		MTime:  mtime,
+		IsDir:  isDir,
+		Ref:    ref,
+		Volume: volume.id,
+	}, true
+}
+
+// filteredDeltaResult 构造增量索引中的一个结果并应用过滤条件。
+func (volume *volumeState) filteredDeltaResult(ref Ref, filters []Filter) (Result, bool) {
+	entry, ok := volume.deltaIndex.EntryAt(ref)
+	if !ok {
+		return Result{}, false
+	}
+	name := string(volume.deltaIndex.NameBytes(entry.NameID))
+	if name == "" {
+		return Result{}, false
+	}
+	base, ok := volume.deltaIndex.BaseAt(ref)
+	if !ok {
+		return Result{}, false
+	}
+	isDir := entry.EntryFlags()&FlagDirectory != 0
+	size := int64(base.Size)
+	if isDir {
+		size = -1
+	}
+	mtime := time.Unix(int64(base.MTime), 0)
+	if !matchFiltersMeta(filters, []byte(name), size, mtime, isDir) {
+		return Result{}, false
+	}
+	path, ok := volume.pathOf(name, entry.ParentRecord())
+	if !ok || !matchFiltersPath(filters, path) {
+		return Result{}, false
+	}
+	return Result{
+		Name:   name,
+		Path:   path,
+		Size:   size,
+		MTime:  mtime,
+		IsDir:  isDir,
+		Ref:    ref,
+		Volume: volume.id,
+	}, true
 }
 
 func (volume *volumeState) resultFromBase(ref Ref) (Result, bool) {

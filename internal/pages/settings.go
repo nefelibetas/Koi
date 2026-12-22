@@ -3,6 +3,7 @@ package pages
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 
 	"koi/internal/design"
@@ -69,6 +70,8 @@ type SettingsOptions struct {
 	FileDialogSearch *ui.Signal[bool]
 	// SetFileDialogSearch 持久化开关状态并启停悬浮搜索。
 	SetFileDialogSearch func(bool)
+	// FileStats 返回文件索引的当前状态快照，供诊断分区展示。
+	FileStats func() files.CatalogStats
 }
 
 // SettingsPane 是独立设置窗口的界面：自绘标题栏加可滚动的平铺设置项。
@@ -97,6 +100,8 @@ type SettingsPane struct {
 	engineName        *ui.Signal[string]
 	engineURL         *ui.Signal[string]
 	engineErr         *ui.Signal[string]
+	// stats 是打开设置页时采样的索引状态快照；nil 表示还没有数据。
+	stats *ui.Signal[*files.CatalogStats]
 }
 
 // NewSettingsPane 创建设置页面状态与信号。
@@ -142,6 +147,7 @@ func NewSettingsPane(opts SettingsOptions) *SettingsPane {
 		engineName:    ui.NewSignal(""),
 		engineURL:     ui.NewSignal(""),
 		engineErr:     ui.NewSignal(""),
+		stats:         ui.NewSignal[*files.CatalogStats](nil),
 	}
 	pane.savedRules = pane.ignoreRules()
 	return pane
@@ -155,6 +161,16 @@ func (pane *SettingsPane) Refresh() {
 	pane.autoStartErr.Set("")
 	pane.cancelAddIgnore()
 	pane.cancelAddEngine()
+	pane.refreshStats()
+}
+
+// refreshStats 采样一次文件索引状态；设置窗口每次显示前调用。
+func (pane *SettingsPane) refreshStats() {
+	if pane.opts.FileStats == nil {
+		return
+	}
+	stats := pane.opts.FileStats()
+	pane.stats.Set(&stats)
 }
 
 // View 建立设置窗口的根界面：固定标题栏在上，设置项平铺在滚动区域里。
@@ -167,6 +183,7 @@ func (pane *SettingsPane) View() ui.Element {
 			pane.startupSection()
 			pane.filterSection()
 			pane.engineSection()
+			pane.diagnosticsSection()
 		})
 	})
 }
@@ -651,6 +668,102 @@ func (pane *SettingsPane) switchRow(title, hint string, on *ui.Signal[bool], lab
 		})
 		ui.Switch(on, "").Label(label)
 	})
+}
+
+// diagnosticsSection 展示文件索引的只读运行状态：条目数、忽略规则
+// 排除量、各卷 USN 状态、索引缓存与进程内存。数据在打开设置窗口时采样。
+func (pane *SettingsPane) diagnosticsSection() {
+	ui.Column().Style(design.SettingsSection).Children(func() {
+		ui.Text(locales.SettingsDiagnostics()).Style(design.SettingsSectionTitle)
+		ui.Dynamic(func() {
+			stats := pane.stats.Get()
+			if stats == nil {
+				return
+			}
+			if stats.Error != "" {
+				message := locales.FilesIndexFailed()
+				if stats.Error == files.ErrorAccessDenied {
+					message = locales.FilesNeedAdmin()
+				}
+				ui.Text(message).Style(design.SettingsError)
+			} else if stats.Loading {
+				ui.Text(locales.FilesIndexing()).Style(design.SettingsSectionHint)
+			}
+			pane.diagnosticRow(locales.DiagnosticsEntries(), locales.DiagnosticsItemsValue(formatCount(stats.Entries)))
+			pane.diagnosticRow(locales.DiagnosticsExcluded(), locales.DiagnosticsItemsValue(formatCount(stats.Excluded)))
+			pane.diagnosticRow(
+				locales.DiagnosticsIgnoredRules(),
+				locales.DiagnosticsIgnoredValue(strconv.Itoa(len(stats.IgnorePaths))),
+			)
+			ui.Text(locales.DiagnosticsVolumes()).Style(design.SettingsRowTitle)
+			if len(stats.Volumes) == 0 {
+				ui.Text(locales.DiagnosticsNoVolumes()).Style(design.SettingsSectionHint)
+			} else {
+				for _, volume := range stats.Volumes {
+					pane.volumeRow(volume)
+				}
+			}
+			if stats.DatabaseSize == 0 && stats.LastSaved.IsZero() {
+				pane.diagnosticRow(locales.DiagnosticsDatabase(), locales.DiagnosticsNoDatabase())
+			} else {
+				pane.diagnosticRow(locales.DiagnosticsDatabase(), formatSize(stats.DatabaseSize))
+			}
+			if stats.DatabasePath != "" {
+				ui.Text(stats.DatabasePath).Style(design.SettingsSectionHint)
+			}
+			if !stats.LastSaved.IsZero() {
+				ui.Text(locales.DiagnosticsLastSaved(formatTime(stats.LastSaved))).Style(design.SettingsSectionHint)
+			}
+			pane.diagnosticRow(
+				locales.DiagnosticsMemory(),
+				formatSize(int64(stats.WorkingSet))+" / "+formatSize(int64(stats.PrivateBytes)),
+			)
+		})
+	})
+}
+
+// diagnosticRow 是诊断分区里的一行：左侧标题，右侧数值。
+func (pane *SettingsPane) diagnosticRow(title, value string) {
+	ui.Row().Style(design.SettingsRow).Children(func() {
+		ui.Text(title).Style(design.SettingsRowTitle)
+		ui.Box().Style(style.Grow(1))
+		ui.Text(value).Style(design.SettingsRowValue)
+	})
+}
+
+// volumeRow 是诊断分区里的一个卷状态行：挂载点与条目/USN 摘要。
+func (pane *SettingsPane) volumeRow(volume files.VolumeStats) {
+	entries := formatCount(volume.Entries)
+	detail := locales.DiagnosticsVolumeInactive(entries)
+	if volume.JournalActive {
+		detail = locales.DiagnosticsVolumeActive(entries)
+	}
+	ui.Row().Style(design.SettingsRow).Children(func() {
+		ui.Column().Style(design.SettingsRowText).Children(func() {
+			ui.Text(volume.Root).Style(design.SettingsRowTitle)
+			ui.Text(detail).Style(design.SettingsRowHint)
+		})
+	})
+}
+
+// formatCount 给整数加上千位分隔符，例如 2865535 → 2,865,535。
+func formatCount(value int) string {
+	text := strconv.Itoa(value)
+	if len(text) <= 3 {
+		return text
+	}
+	prefix := len(text) % 3
+	var builder strings.Builder
+	if prefix > 0 {
+		builder.WriteString(text[:prefix])
+	}
+	for index := prefix; index < len(text); index += 3 {
+		if builder.Len() > 0 {
+			builder.WriteByte(',')
+		}
+		builder.WriteString(text[index : index+3])
+	}
+	return builder.String()
 }
 
 // engineSection 是搜索引擎配置：引擎列表、默认引擎选择、图标刷新与

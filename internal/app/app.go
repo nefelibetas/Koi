@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -48,8 +49,11 @@ type Launcher struct {
 	// PageHome 是主页根页面（Query 恒为空），按 HomeLayout 显示网格或列表；
 	// PageHomeSearch 是主页混合搜索结果（应用 + 文件）；其余显式模式沿用
 	// 原有行为。查询由输入框绑定，页面切换由 watchPageTransitions 维护。
-	Query      *ui.Signal[string]
-	PageState  *ui.Signal[launcher.PageState]
+	Query     *ui.Signal[string]
+	PageState *ui.Signal[launcher.PageState]
+	// Filters 是搜索语法识别出的文件过滤条件；只对主页混合搜索和文件
+	// 搜索生效，界面在搜索栏下方显示转化后的条件标记。
+	Filters    *ui.Signal[[]files.Filter]
 	HomeLayout *ui.Signal[launcher.HomeLayout]
 	// 主页根页面的项目：全部显式搜索模式、添加书签、固定到主页的书签，
 	// 以及 Windows 上的系统动作；顺序由 settings.json 的 homeOrder 保存。
@@ -138,6 +142,7 @@ type Launcher struct {
 func NewLauncher() *Launcher {
 	query := ui.NewSignal("")
 	pageState := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
+	filters := ui.NewSignalFunc([]files.Filter(nil), filtersEqual)
 	actions := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
 	results := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
 	mixedApps := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
@@ -203,6 +208,7 @@ func NewLauncher() *Launcher {
 	launcher := &Launcher{
 		Query:             query,
 		PageState:         pageState,
+		Filters:           filters,
 		HomeLayout:        homeLayout,
 		Actions:           actions,
 		Results:           results,
@@ -238,6 +244,7 @@ func NewLauncher() *Launcher {
 	launcher.contentPane = pages.NewContentPane(pages.ContentPaneOptions{
 		Query:            query,
 		PageState:        pageState,
+		Filters:          filters,
 		HomeLayout:       homeLayout,
 		SearchEngine:     searchEngine,
 		Engines:          engineSignal,
@@ -268,7 +275,7 @@ func NewLauncher() *Launcher {
 		SelectMixedSection: launcher.selectMixedSection,
 	})
 	launcher.inputPane = pages.NewInputPane(
-		query, pageState, searchEngine, engineSignal, adding, addingBookmark,
+		query, pageState, filters, searchEngine, engineSignal, adding, addingBookmark,
 		launcher.openAddEngine, launcher.cancelAddEngine, launcher.cancelAddBookmark,
 		launcher.activateSelected, launcher.hide,
 	)
@@ -308,6 +315,7 @@ func NewLauncher() *Launcher {
 		Maximized:           launcher.settingsMaximized,
 		FileDialogSearch:    launcher.fileDialogEnabled,
 		SetFileDialogSearch: launcher.setFileDialogSearch,
+		FileStats:           launcher.Files.Stats,
 	})
 	return launcher
 }
@@ -354,35 +362,86 @@ func buildActionItems() []launcher.ContentItem {
 	return launcher.ActionItems()
 }
 
+func filtersEqual(a, b []files.Filter) bool {
+	return slices.EqualFunc(a, b, files.Filter.Equal)
+}
+
+// filtersPeek 读取当前过滤条件，不订阅信号；Launcher 在测试里可能未初始化为 nil。
+func (l *Launcher) filtersPeek() []files.Filter {
+	if l.Filters == nil {
+		return nil
+	}
+	return l.Filters.Peek()
+}
+
+// filtersGet 在 Watch 的 compute 里读取过滤条件并订阅变化。
+func (l *Launcher) filtersGet() []files.Filter {
+	if l.Filters == nil {
+		return nil
+	}
+	return l.Filters.Get()
+}
+
+// filterSignature 生成过滤条件的稳定摘要，供 watchResults 判断条件变化。
+func filterSignature(filters []files.Filter) string {
+	if len(filters) == 0 {
+		return ""
+	}
+	var builder strings.Builder
+	for _, filter := range filters {
+		builder.WriteString(string(filter.Kind))
+		builder.WriteByte(0)
+		builder.WriteString(filter.Raw)
+		builder.WriteByte(0)
+	}
+	return builder.String()
+}
+
 // watchPageTransitions 维护主页与主页混合搜索之间的状态转换：主页根页面
-// 出现非空查询进入混合搜索；混合搜索清空查询回到主页根页面。显式模式
-// 不受输入框查询影响。
+// 出现非空查询或文件过滤条件时进入混合搜索；存在过滤条件时固定显示
+// 文件类别。查询和条件都清空后回到主页根页面，显式模式不受输入影响。
 func (l *Launcher) watchPageTransitions() {
 	type state struct {
-		query string
-		kind  launcher.PageKind
+		query   string
+		kind    launcher.PageKind
+		section launcher.SearchSection
+		filters int
 	}
 	ui.Watch(
 		func() state {
+			page := l.PageState.Get()
 			return state{
-				query: strings.TrimSpace(l.Query.Get()),
-				kind:  l.PageState.Get().Kind,
+				query:   strings.TrimSpace(l.Query.Get()),
+				kind:    page.Kind,
+				section: page.Section,
+				filters: len(l.filtersGet()),
 			}
 		},
 		func(s, _ state) {
 			switch s.kind {
 			case launcher.PageHome:
-				if s.query != "" {
+				if s.query != "" || s.filters > 0 {
 					l.mixedAppSelection = ""
 					l.mixedFileSelection = ""
+					section := launcher.SectionApps
+					if s.filters > 0 {
+						section = launcher.SectionFiles
+					}
 					l.PageState.Set(launcher.PageState{
 						Kind:    launcher.PageHomeSearch,
-						Section: launcher.SectionApps,
+						Section: section,
 					})
 					l.Selected.Set("")
 				}
 			case launcher.PageHomeSearch:
-				if s.query == "" {
+				if s.filters > 0 && s.section != launcher.SectionFiles {
+					l.PageState.Set(launcher.PageState{
+						Kind:    launcher.PageHomeSearch,
+						Section: launcher.SectionFiles,
+					})
+					return
+				}
+				if s.query == "" && s.filters == 0 {
 					l.PageState.Set(launcher.PageState{Kind: launcher.PageHome})
 				}
 			}
@@ -401,6 +460,7 @@ func (l *Launcher) watchResults() {
 		filesVersion   int
 		filesLimit     int
 		clipboardCount int
+		filterSig      string
 	}
 	ui.Watch(
 		func() state {
@@ -411,6 +471,7 @@ func (l *Launcher) watchResults() {
 				filesVersion:   l.Files.Version.Get(),
 				filesLimit:     l.fileLimit.Get(),
 				clipboardCount: len(l.ClipboardEntries.Get()),
+				filterSig:      filterSignature(l.filtersGet()),
 			}
 		},
 		func(s state, prev state) {
@@ -426,16 +487,18 @@ func (l *Launcher) watchResults() {
 				l.Results.Set(nil)
 			}
 			// 删除查询后结果切片与界面元素会变成垃圾；延迟触发 GC 并归还
-			// 空闲堆，避免内存一直等到后续分配才回落。
-			if strings.TrimSpace(s.query) == "" &&
-				(strings.TrimSpace(prev.query) != "" || prev.kind == launcher.PageHomeSearch) {
+			// 空闲堆，避免内存一直等到后续分配才回落。只是清空关键词但
+			// 仍有过滤条件时结果还在显示，不触发释放。
+			if strings.TrimSpace(s.query) == "" && s.filterSig == "" &&
+				(strings.TrimSpace(prev.query) != "" || prev.kind == launcher.PageHomeSearch || prev.filterSig != "") {
 				l.scheduleMemoryRelease()
 			}
+			filters := l.filtersPeek()
 			fileSearch := s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch
-			// 查询或页面切换到文件结果时回到第一页；同一查询继续用已加载
-			// 的 limit。切换混合搜索的应用/文件标签不重置已加载页数。
+			// 查询、过滤条件或页面切换到文件结果时回到第一页；同一查询继续
+			// 用已加载的 limit。切换混合搜索的应用/文件标签不重置已加载页数。
 			if fileSearch &&
-				(s.query != prev.query || s.kind != prev.kind) &&
+				(s.query != prev.query || s.filterSig != prev.filterSig || s.kind != prev.kind) &&
 				s.filesLimit != files.PageSize {
 				l.fileLimit.Set(files.PageSize)
 				return
@@ -447,16 +510,24 @@ func (l *Launcher) watchResults() {
 					l.fileHasMore.Set(false)
 				}
 			case launcher.PageHomeSearch:
+				limit := max(s.filesLimit, files.PageSize)
+				if len(filters) > 0 {
+					// 有文件过滤条件时只显示文件结果，不搜索应用。
+					results, hasMore := l.Files.SearchFiltered(s.query, filters, limit)
+					l.MixedApps.Set(nil)
+					l.MixedFiles.Set(fileContentItems(results, s.query))
+					l.fileHasMore.Set(hasMore)
+					break
+				}
 				// 两类结果同时计算，Tab 切换当前来源时无需重新搜索。
 				apps := l.Apps.Search(s.query)
-				limit := max(s.filesLimit, files.PageSize)
 				results, hasMore := l.Files.SearchLimit(s.query, limit)
 				l.MixedApps.Set(apps)
 				l.MixedFiles.Set(fileContentItems(results, s.query))
 				l.fileHasMore.Set(hasMore)
 			case launcher.PageFiles:
 				limit := max(s.filesLimit, files.PageSize)
-				results, hasMore := l.Files.SearchLimit(s.query, limit)
+				results, hasMore := l.Files.SearchFiltered(s.query, filters, limit)
 				l.Results.Set(fileContentItems(results, s.query))
 				l.fileHasMore.Set(hasMore)
 			case launcher.PageClipboard:
@@ -507,6 +578,9 @@ func (l *Launcher) scheduleMemoryRelease() {
 func (l *Launcher) selectMixedSection(section launcher.SearchSection) {
 	page := l.PageState.Peek()
 	if page.Kind != launcher.PageHomeSearch || page.Section == section {
+		return
+	}
+	if len(l.filtersPeek()) > 0 && section != launcher.SectionFiles {
 		return
 	}
 	switch page.Section {
@@ -788,6 +862,9 @@ func (l *Launcher) clearToRoot() {
 	context := ui.Current()
 	context.DisableAnimations()
 	l.clearQuery()
+	if l.Filters != nil {
+		l.Filters.Set(nil)
+	}
 	l.PageState.Set(launcher.PageState{Kind: launcher.PageHome})
 	// 先把信号变化应用到界面，避免清空输入和退回主页留下过渡。
 	ui.Flush()

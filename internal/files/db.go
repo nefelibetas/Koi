@@ -13,7 +13,7 @@ import (
 
 const (
 	dbMagic     = "FSLFDB01"
-	dbVersion   = 6
+	dbVersion   = 7
 	dbHeadBytes = len(dbMagic) + 4
 )
 
@@ -43,6 +43,7 @@ type volumeSnapshot struct {
 	base          *Index
 	deleted       []Ref
 	delta         []RawEntry
+	excluded      int
 }
 
 // snapshotVolumes 在持有 catalog 锁时复制可变部分；base 是不可变索引，
@@ -57,6 +58,7 @@ func snapshotVolumes(volumes []*volumeState) []volumeSnapshot {
 			journalID:     volume.journalID,
 			checkpoint:    volume.checkpoint,
 			base:          volume.base,
+			excluded:      volume.excluded,
 		}
 		if len(volume.deleted) > 0 {
 			snapshot.deleted = make([]Ref, 0, len(volume.deleted))
@@ -136,6 +138,7 @@ func writeDatabase(path string, filter FilterOptions, volumes []volumeSnapshot) 
 			out.u16(entry.Flags)
 			out.string(entry.Name)
 		}
+		out.u64(uint64(volume.excluded))
 	}
 	if out.err != nil {
 		return out.err
@@ -299,6 +302,10 @@ func readDatabase(path string, filter FilterOptions) ([]*volumeState, error) {
 				})
 			}
 		}
+		excluded, err := in.u64()
+		if err != nil {
+			return nil, err
+		}
 		state := &volumeState{
 			id:            id,
 			root:          root,
@@ -308,6 +315,7 @@ func readDatabase(path string, filter FilterOptions) ([]*volumeState, error) {
 			journalID:     journalID,
 			checkpoint:    checkpoint,
 			journalActive: active,
+			excluded:      int(excluded),
 			filter:        filter,
 		}
 		state.rebuildDelta()

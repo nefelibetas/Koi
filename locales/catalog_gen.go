@@ -1663,3 +1663,327 @@ func SettingsFileDialogSearchHint() string {
 func (msgs Messages) SettingsFileDialogSearchHint() string {
 	return Catalog.Format(msgs.locale, "settingsFileDialogSearchHint", nil)
 }
+
+// SearchFilterType says "类型"
+// in the language the app shows.
+func SearchFilterType() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterType() })
+}
+
+// SearchFilterType says "类型"
+// in the language of msgs.
+func (msgs Messages) SearchFilterType() string {
+	return Catalog.Format(msgs.locale, "searchFilterType", nil)
+}
+
+// SearchFilterIn says "位置"
+// in the language the app shows.
+func SearchFilterIn() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterIn() })
+}
+
+// SearchFilterIn says "位置"
+// in the language of msgs.
+func (msgs Messages) SearchFilterIn() string {
+	return Catalog.Format(msgs.locale, "searchFilterIn", nil)
+}
+
+// SearchFilterSize says "大小"
+// in the language the app shows.
+func SearchFilterSize() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterSize() })
+}
+
+// SearchFilterSize says "大小"
+// in the language of msgs.
+func (msgs Messages) SearchFilterSize() string {
+	return Catalog.Format(msgs.locale, "searchFilterSize", nil)
+}
+
+// SearchFilterDate says "时间"
+// in the language the app shows.
+func SearchFilterDate() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterDate() })
+}
+
+// SearchFilterDate says "时间"
+// in the language of msgs.
+func (msgs Messages) SearchFilterDate() string {
+	return Catalog.Format(msgs.locale, "searchFilterDate", nil)
+}
+
+// SearchFilterToday says "今天"
+// in the language the app shows.
+func SearchFilterToday() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterToday() })
+}
+
+// SearchFilterToday says "今天"
+// in the language of msgs.
+func (msgs Messages) SearchFilterToday() string {
+	return Catalog.Format(msgs.locale, "searchFilterToday", nil)
+}
+
+// SearchFilterYesterday says "昨天"
+// in the language the app shows.
+func SearchFilterYesterday() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterYesterday() })
+}
+
+// SearchFilterYesterday says "昨天"
+// in the language of msgs.
+func (msgs Messages) SearchFilterYesterday() string {
+	return Catalog.Format(msgs.locale, "searchFilterYesterday", nil)
+}
+
+// SearchFilterWeek says "最近一周"
+// in the language the app shows.
+func SearchFilterWeek() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterWeek() })
+}
+
+// SearchFilterWeek says "最近一周"
+// in the language of msgs.
+func (msgs Messages) SearchFilterWeek() string {
+	return Catalog.Format(msgs.locale, "searchFilterWeek", nil)
+}
+
+// SearchFilterMonth says "最近一月"
+// in the language the app shows.
+func SearchFilterMonth() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterMonth() })
+}
+
+// SearchFilterMonth says "最近一月"
+// in the language of msgs.
+func (msgs Messages) SearchFilterMonth() string {
+	return Catalog.Format(msgs.locale, "searchFilterMonth", nil)
+}
+
+// SearchFilterDays says "最近 {n} 天"
+// in the language the app shows.
+func SearchFilterDays(n string) string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterDays(n) })
+}
+
+// SearchFilterDays says "最近 {n} 天"
+// in the language of msgs.
+func (msgs Messages) SearchFilterDays(n string) string {
+	return Catalog.Format(msgs.locale, "searchFilterDays", map[string]any{"n": n})
+}
+
+// SearchFilterDir says "文件夹"
+// in the language the app shows.
+func SearchFilterDir() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterDir() })
+}
+
+// SearchFilterDir says "文件夹"
+// in the language of msgs.
+func (msgs Messages) SearchFilterDir() string {
+	return Catalog.Format(msgs.locale, "searchFilterDir", nil)
+}
+
+// SearchFilterFile says "文件"
+// in the language the app shows.
+func SearchFilterFile() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterFile() })
+}
+
+// SearchFilterFile says "文件"
+// in the language of msgs.
+func (msgs Messages) SearchFilterFile() string {
+	return Catalog.Format(msgs.locale, "searchFilterFile", nil)
+}
+
+// SearchFilterExclude says "排除"
+// in the language the app shows.
+func SearchFilterExclude() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterExclude() })
+}
+
+// SearchFilterExclude says "排除"
+// in the language of msgs.
+func (msgs Messages) SearchFilterExclude() string {
+	return Catalog.Format(msgs.locale, "searchFilterExclude", nil)
+}
+
+// SearchFilterRemove says "移除过滤条件"
+// in the language the app shows.
+func SearchFilterRemove() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterRemove() })
+}
+
+// SearchFilterRemove says "移除过滤条件"
+// in the language of msgs.
+func (msgs Messages) SearchFilterRemove() string {
+	return Catalog.Format(msgs.locale, "searchFilterRemove", nil)
+}
+
+// SettingsDiagnostics says "索引与诊断"
+// in the language the app shows.
+func SettingsDiagnostics() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsDiagnostics() })
+}
+
+// SettingsDiagnostics says "索引与诊断"
+// in the language of msgs.
+func (msgs Messages) SettingsDiagnostics() string {
+	return Catalog.Format(msgs.locale, "settingsDiagnostics", nil)
+}
+
+// DiagnosticsEntries says "索引条目"
+// in the language the app shows.
+func DiagnosticsEntries() string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsEntries() })
+}
+
+// DiagnosticsEntries says "索引条目"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsEntries() string {
+	return Catalog.Format(msgs.locale, "diagnosticsEntries", nil)
+}
+
+// DiagnosticsExcluded says "忽略规则排除"
+// in the language the app shows.
+func DiagnosticsExcluded() string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsExcluded() })
+}
+
+// DiagnosticsExcluded says "忽略规则排除"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsExcluded() string {
+	return Catalog.Format(msgs.locale, "diagnosticsExcluded", nil)
+}
+
+// DiagnosticsIgnoredRules says "启用忽略规则"
+// in the language the app shows.
+func DiagnosticsIgnoredRules() string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsIgnoredRules() })
+}
+
+// DiagnosticsIgnoredRules says "启用忽略规则"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsIgnoredRules() string {
+	return Catalog.Format(msgs.locale, "diagnosticsIgnoredRules", nil)
+}
+
+// DiagnosticsIgnoredValue says "{n} 项"
+// in the language the app shows.
+func DiagnosticsIgnoredValue(n string) string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsIgnoredValue(n) })
+}
+
+// DiagnosticsIgnoredValue says "{n} 项"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsIgnoredValue(n string) string {
+	return Catalog.Format(msgs.locale, "diagnosticsIgnoredValue", map[string]any{"n": n})
+}
+
+// DiagnosticsVolumes says "卷与 USN"
+// in the language the app shows.
+func DiagnosticsVolumes() string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsVolumes() })
+}
+
+// DiagnosticsVolumes says "卷与 USN"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsVolumes() string {
+	return Catalog.Format(msgs.locale, "diagnosticsVolumes", nil)
+}
+
+// DiagnosticsNoVolumes says "索引尚未加载"
+// in the language the app shows.
+func DiagnosticsNoVolumes() string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsNoVolumes() })
+}
+
+// DiagnosticsNoVolumes says "索引尚未加载"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsNoVolumes() string {
+	return Catalog.Format(msgs.locale, "diagnosticsNoVolumes", nil)
+}
+
+// DiagnosticsVolumeActive says "{entries} 条 · USN 增量正常"
+// in the language the app shows.
+func DiagnosticsVolumeActive(entries string) string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsVolumeActive(entries) })
+}
+
+// DiagnosticsVolumeActive says "{entries} 条 · USN 增量正常"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsVolumeActive(entries string) string {
+	return Catalog.Format(msgs.locale, "diagnosticsVolumeActive", map[string]any{"entries": entries})
+}
+
+// DiagnosticsVolumeInactive says "{entries} 条 · USN 不可用"
+// in the language the app shows.
+func DiagnosticsVolumeInactive(entries string) string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsVolumeInactive(entries) })
+}
+
+// DiagnosticsVolumeInactive says "{entries} 条 · USN 不可用"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsVolumeInactive(entries string) string {
+	return Catalog.Format(msgs.locale, "diagnosticsVolumeInactive", map[string]any{"entries": entries})
+}
+
+// DiagnosticsDatabase says "索引缓存"
+// in the language the app shows.
+func DiagnosticsDatabase() string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsDatabase() })
+}
+
+// DiagnosticsDatabase says "索引缓存"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsDatabase() string {
+	return Catalog.Format(msgs.locale, "diagnosticsDatabase", nil)
+}
+
+// DiagnosticsNoDatabase says "尚无缓存文件"
+// in the language the app shows.
+func DiagnosticsNoDatabase() string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsNoDatabase() })
+}
+
+// DiagnosticsNoDatabase says "尚无缓存文件"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsNoDatabase() string {
+	return Catalog.Format(msgs.locale, "diagnosticsNoDatabase", nil)
+}
+
+// DiagnosticsLastSaved says "上次保存 {time}"
+// in the language the app shows.
+func DiagnosticsLastSaved(time_ string) string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsLastSaved(time_) })
+}
+
+// DiagnosticsLastSaved says "上次保存 {time}"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsLastSaved(time_ string) string {
+	return Catalog.Format(msgs.locale, "diagnosticsLastSaved", map[string]any{"time": time_})
+}
+
+// DiagnosticsMemory says "进程内存（工作集 / 专用）"
+// in the language the app shows.
+func DiagnosticsMemory() string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsMemory() })
+}
+
+// DiagnosticsMemory says "进程内存（工作集 / 专用）"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsMemory() string {
+	return Catalog.Format(msgs.locale, "diagnosticsMemory", nil)
+}
+
+// DiagnosticsItemsValue says "{n} 条"
+// in the language the app shows.
+func DiagnosticsItemsValue(n string) string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsItemsValue(n) })
+}
+
+// DiagnosticsItemsValue says "{n} 条"
+// in the language of msgs.
+func (msgs Messages) DiagnosticsItemsValue(n string) string {
+	return Catalog.Format(msgs.locale, "diagnosticsItemsValue", map[string]any{"n": n})
+}

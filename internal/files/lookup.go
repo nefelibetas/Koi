@@ -44,6 +44,60 @@ func (index *Index) SearchLimit(query string, limit int) []Ref {
 	return refs
 }
 
+// SearchEach 按名称前缀优先、包含其次的顺序对每个匹配引用调用 fn；
+// fn 返回 false 时停止。query 为空时按索引里的名称顺序遍历全部条目。
+func (index *Index) SearchEach(query string, fn func(Ref) bool) {
+	if index == nil || len(index.entries) == 0 || fn == nil {
+		return
+	}
+	q := []byte(fold(strings.TrimSpace(query)))
+	if len(q) == 0 {
+		for ref := range len(index.entries) {
+			if !fn(Ref(ref)) {
+				return
+			}
+		}
+		return
+	}
+	lower := sort.Search(len(index.names), func(k int) bool {
+		return index.compareNameQuery(k, q) >= 0
+	})
+	prefixEnd := lower
+	for prefixEnd < len(index.names) && index.hasPrefix(prefixEnd, q) {
+		prefixEnd++
+	}
+	for k := lower; k < prefixEnd; k++ {
+		if !index.eachEntry(k, fn) {
+			return
+		}
+	}
+	for k := 0; k < len(index.names); k++ {
+		if k >= lower && k < prefixEnd {
+			continue
+		}
+		if index.contains(k, q) {
+			if !index.eachEntry(k, fn) {
+				return
+			}
+		}
+	}
+}
+
+// eachEntry 按名称分组顺序对 nameID 下的全部引用调用 fn；fn 返回 false 时停止。
+func (index *Index) eachEntry(nameID int, fn func(Ref) bool) bool {
+	start := index.names[nameID].Start & startMask
+	end := uint32(len(index.entries))
+	if nameID+1 < len(index.names) {
+		end = index.names[nameID+1].Start & startMask
+	}
+	for i := start; i < end; i++ {
+		if !fn(Ref(i)) {
+			return false
+		}
+	}
+	return true
+}
+
 // PathOf 返回引用对应的完整路径。root 是卷挂载点，例如 `C:\`。
 // 父目录缺失或链过深时返回 false。
 func (index *Index) PathOf(ref Ref, root string) (string, bool) {

@@ -1,12 +1,20 @@
 package pages
 
 import (
+	"slices"
 	"testing"
 
+	"koi/internal/files"
 	"koi/internal/launcher"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func newTestFilters() *ui.Signal[[]files.Filter] {
+	return ui.NewSignalFunc([]files.Filter(nil), func(a, b []files.Filter) bool {
+		return slices.EqualFunc(a, b, files.Filter.Equal)
+	})
+}
 
 // TestEscape 覆盖 Escape 的状态：有查询先清空，显式模式退回主页，主页且
 // 查询为空时退出；主页混合搜索清空后回到主页根页面。
@@ -16,7 +24,7 @@ func TestEscape(t *testing.T) {
 	engine := ui.NewSignal(launcher.DefaultSearchEngineId)
 	engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
 	exits := 0
-	pane := NewInputPane(query, page, engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, func() { exits++ })
+	pane := NewInputPane(query, page, newTestFilters(), engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, func() { exits++ })
 	tt := ui.NewTester(func() { pane.View() }, 480, 240)
 	defer tt.Close()
 	tt.SetLocale("zh-Hans")
@@ -55,12 +63,103 @@ func TestEscape(t *testing.T) {
 	}
 }
 
+func TestSearchFilterTokenInput(t *testing.T) {
+	query := ui.NewSignal("")
+	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
+	filters := newTestFilters()
+	engine := ui.NewSignal(launcher.DefaultSearchEngineId)
+	engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
+	exits := 0
+	pane := NewInputPane(query, page, filters, engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, func() { exits++ })
+	tt := ui.NewTester(func() { pane.View() }, 520, 240)
+	defer tt.Close()
+	tt.SetLocale("zh-Hans")
+	if err := tt.Focus("搜索"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 空格触发：合法语法从输入文本移到条件下标记，输入框清空。
+	tt.Type("ext:pdf ")
+	tt.Frame()
+	if got := query.Peek(); got != "" {
+		t.Fatalf("query after filter = %q", got)
+	}
+	if got := tt.TextInputState().Text; got != "" {
+		t.Fatalf("input text after filter = %q", got)
+	}
+	if got := filters.Peek(); len(got) != 1 || got[0].Kind != files.FilterExt || got[0].Raw != "ext:pdf" {
+		t.Fatalf("filters after ext:pdf = %+v", got)
+	}
+	if !tt.HasText("类型 PDF") {
+		t.Fatalf("chip label missing: %v", tt.Texts())
+	}
+
+	// 未识别的词按普通关键词保留。
+	tt.Type("report ")
+	tt.Frame()
+	if got := query.Peek(); got != "report " || len(filters.Peek()) != 1 {
+		t.Fatalf("plain keyword: query=%q filters=%+v", got, filters.Peek())
+	}
+
+	// 点击标记的关闭按钮删除单个条件。
+	tt.Type("size:>1mb ")
+	tt.Frame()
+	if got := filters.Peek(); len(got) != 2 {
+		t.Fatalf("filters after size = %+v", got)
+	}
+	if err := tt.Click("类型 PDF 移除过滤条件"); err != nil {
+		t.Fatalf("click filter remove: %v", err)
+	}
+	if got := filters.Peek(); len(got) != 1 || got[0].Kind != files.FilterSize {
+		t.Fatalf("filters after click remove = %+v", got)
+	}
+
+	// 逐层 Esc：先清关键词并保留条件，再清条件并回到主页，最后退出。
+	page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionFiles})
+	tt.Type("abc")
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if query.Peek() != "" || len(filters.Peek()) != 1 || page.Peek().Kind != launcher.PageHomeSearch {
+		t.Fatalf("first Esc: query=%q filters=%+v page=%+v", query.Peek(), filters.Peek(), page.Peek())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if len(filters.Peek()) != 0 || page.Peek().Kind != launcher.PageHome {
+		t.Fatalf("second Esc: filters=%+v page=%+v", filters.Peek(), page.Peek())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if exits != 1 {
+		t.Fatalf("third Esc exits=%d", exits)
+	}
+
+	// 输入框为空时 Backspace 删除最后一个标记。
+	tt.Type("ext:pdf ")
+	tt.Frame()
+	if len(filters.Peek()) != 1 {
+		t.Fatalf("filters before Backspace = %+v", filters.Peek())
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if len(filters.Peek()) != 0 {
+		t.Fatalf("filters after Backspace = %+v", filters.Peek())
+	}
+	if got := query.Peek(); got != "" {
+		t.Fatalf("query after Backspace = %q", got)
+	}
+
+	// 非文件模式不解析语法，保持普通文本搜索。
+	page.Set(launcher.PageState{Kind: launcher.PageApps})
+	tt.Type("ext:pdf ")
+	tt.Frame()
+	if got := query.Peek(); got != "ext:pdf " || len(filters.Peek()) != 0 {
+		t.Fatalf("apps mode should not parse filters: query=%q filters=%+v", got, filters.Peek())
+	}
+}
+
 func TestClear(t *testing.T) {
 	query := ui.NewSignal("")
 	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
 	engine := ui.NewSignal(launcher.DefaultSearchEngineId)
 	engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
-	pane := NewInputPane(query, page, engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, nil)
+	pane := NewInputPane(query, page, newTestFilters(), engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, nil)
 	tt := ui.NewTester(func() { pane.View() }, 480, 240)
 	defer tt.Close()
 	tt.SetLocale("zh-Hans")
