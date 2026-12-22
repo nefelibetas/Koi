@@ -95,6 +95,10 @@ func (pane *UtilityPane) hints() (label string, admin bool) {
 			return locales.Open(), false
 		case strings.HasPrefix(id, "clipboard:"):
 			return locales.ContextCopy(), false
+		case strings.HasPrefix(id, "window:"):
+			return locales.WindowSwitch(), false
+		case strings.HasPrefix(id, "tool:"):
+			return locales.ContextCopy(), false
 		case strings.HasPrefix(id, "bookmark:"):
 			return locales.Open(), pane.canAdmin(item)
 		case item.Id == launcher.ActionAddBookmark:

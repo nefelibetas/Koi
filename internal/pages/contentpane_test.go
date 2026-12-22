@@ -12,26 +12,28 @@ import (
 )
 
 type paneHarness struct {
-	query       *ui.Signal[string]
-	page        *ui.Signal[launcher.PageState]
-	filters     *ui.Signal[[]files.Filter]
-	layout      *ui.Signal[launcher.HomeLayout]
-	actions     *ui.Signal[[]launcher.ContentItem]
-	results     *ui.Signal[[]launcher.ContentItem]
-	mixedApps   *ui.Signal[[]launcher.ContentItem]
-	mixedFiles  *ui.Signal[[]launcher.ContentItem]
-	selected    *ui.Signal[launcher.ItemId]
-	inputPane   *InputPane
-	contentPane *ContentPane
-	tt          *ui.Tester
+	query        *ui.Signal[string]
+	page         *ui.Signal[launcher.PageState]
+	filters      *ui.Signal[[]files.Filter]
+	layout       *ui.Signal[launcher.HomeLayout]
+	actions      *ui.Signal[[]launcher.ContentItem]
+	results      *ui.Signal[[]launcher.ContentItem]
+	mixedApps    *ui.Signal[[]launcher.ContentItem]
+	mixedFiles   *ui.Signal[[]launcher.ContentItem]
+	mixedWindows *ui.Signal[[]launcher.ContentItem]
+	selected     *ui.Signal[launcher.ItemId]
+	inputPane    *InputPane
+	contentPane  *ContentPane
+	tt           *ui.Tester
 
 	activated []launcher.ItemId
 	reorders  [][]int
 	sections  []launcher.SearchSection
 	exits     int
 
-	appSel  launcher.ItemId
-	fileSel launcher.ItemId
+	appSel    launcher.ItemId
+	fileSel   launcher.ItemId
+	windowSel launcher.ItemId
 }
 
 var homeTestNames = []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta"}
@@ -68,12 +70,13 @@ func newPaneHarness(t *testing.T, layout launcher.HomeLayout, setup ...func(*ui.
 		filters: ui.NewSignalFunc([]files.Filter(nil), func(a, b []files.Filter) bool {
 			return slices.EqualFunc(a, b, files.Filter.Equal)
 		}),
-		layout:     ui.NewSignal(layout),
-		actions:    ui.NewSignalFunc(homeTestItems(), nil),
-		results:    ui.NewSignalFunc([]launcher.ContentItem(nil), nil),
-		mixedApps:  ui.NewSignalFunc([]launcher.ContentItem(nil), nil),
-		mixedFiles: ui.NewSignalFunc([]launcher.ContentItem(nil), nil),
-		selected:   ui.NewSignal(launcher.ItemId("")),
+		layout:       ui.NewSignal(layout),
+		actions:      ui.NewSignalFunc(homeTestItems(), nil),
+		results:      ui.NewSignalFunc([]launcher.ContentItem(nil), nil),
+		mixedApps:    ui.NewSignalFunc([]launcher.ContentItem(nil), nil),
+		mixedFiles:   ui.NewSignalFunc([]launcher.ContentItem(nil), nil),
+		mixedWindows: ui.NewSignalFunc([]launcher.ContentItem(nil), nil),
+		selected:     ui.NewSignal(launcher.ItemId("")),
 	}
 	engine := ui.NewSignal(launcher.DefaultSearchEngineId)
 	engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
@@ -106,6 +109,7 @@ func newPaneHarness(t *testing.T, layout launcher.HomeLayout, setup ...func(*ui.
 		Results:        h.results,
 		MixedApps:      h.mixedApps,
 		MixedFiles:     h.mixedFiles,
+		MixedWindows:   h.mixedWindows,
 		Selected:       h.selected,
 		Loading:        ui.NewSignal(false),
 		FilesLoading:   ui.NewSignal(false),
@@ -133,12 +137,17 @@ func newPaneHarness(t *testing.T, layout launcher.HomeLayout, setup ...func(*ui.
 				h.appSel = h.selected.Peek()
 			case launcher.SectionFiles:
 				h.fileSel = h.selected.Peek()
+			case launcher.SectionWindows:
+				h.windowSel = h.selected.Peek()
 			}
 			page.Section = section
 			h.page.Set(page)
-			if section == launcher.SectionFiles {
+			switch section {
+			case launcher.SectionFiles:
 				h.selected.Set(h.fileSel)
-			} else {
+			case launcher.SectionWindows:
+				h.selected.Set(h.windowSel)
+			default:
 				h.selected.Set(h.appSel)
 			}
 			h.sections = append(h.sections, section)
@@ -441,6 +450,60 @@ func TestHomeLayoutSwitchRebuildsRootView(t *testing.T) {
 	}
 }
 
+func TestMixedSearchTabCyclesThroughWindows(t *testing.T) {
+	h := newPaneHarness(t, launcher.HomeLayoutList)
+	tt := h.tt
+	h.query.Set("x")
+	h.mixedApps.Set(mixedTestItems("app", "AppOne"))
+	h.mixedFiles.Set(mixedTestItems("file", "FileOne"))
+	h.mixedWindows.Set(mixedTestItems("window", "WinOne", "WinTwo"))
+	h.selected.Set("")
+	h.page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionApps})
+	tt.Frame()
+	if !tt.HasText("窗口 (2)") {
+		t.Fatalf("windows tab missing: %v", tt.Texts())
+	}
+
+	if err := tt.Focus("搜索"); err != nil {
+		t.Fatal(err)
+	}
+	// 正序循环：应用 → 文件 → 窗口 → 应用。
+	tt.Key(0, ui.KeyTab)
+	if h.page.Peek().Section != launcher.SectionFiles {
+		t.Fatalf("Tab 1 gave %+v", h.page.Peek())
+	}
+	tt.Key(0, ui.KeyTab)
+	if h.page.Peek().Section != launcher.SectionWindows {
+		t.Fatalf("Tab 2 gave %+v", h.page.Peek())
+	}
+	if !tt.HasText("WinOne") || !tt.HasText("WinTwo") || tt.HasText("FileOne") {
+		t.Fatalf("windows section shows wrong items: %v", tt.Texts())
+	}
+	if got := h.selected.Peek(); got != "window:WinOne" {
+		t.Fatalf("window initial selected = %q", got)
+	}
+	tt.Key(0, ui.KeyTab)
+	if h.page.Peek().Section != launcher.SectionApps {
+		t.Fatalf("Tab 3 gave %+v", h.page.Peek())
+	}
+	// 反序循环：应用 → 窗口 → 文件 → 应用。
+	tt.Key(ui.Shift, ui.KeyTab)
+	if h.page.Peek().Section != launcher.SectionWindows {
+		t.Fatalf("Shift+Tab 1 gave %+v", h.page.Peek())
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	if h.page.Peek().Section != launcher.SectionFiles {
+		t.Fatalf("Shift+Tab 2 gave %+v", h.page.Peek())
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	if h.page.Peek().Section != launcher.SectionApps {
+		t.Fatalf("Shift+Tab 3 gave %+v", h.page.Peek())
+	}
+	if !tt.Focused("搜索") {
+		t.Fatal("Tab cycle moved focus out of the input")
+	}
+}
+
 func TestMixedSearchTabsAndSingleList(t *testing.T) {
 	h := newPaneHarness(t, launcher.HomeLayoutGrid)
 	tt := h.tt
@@ -532,9 +595,9 @@ func TestMixedSearchFiltersHideApps(t *testing.T) {
 	h.page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionFiles})
 	tt.Frame()
 
-	// 存在过滤条件时只显示文件类别，应用标签消失。
-	if tt.HasText("应用 (0)") {
-		t.Fatalf("apps tab should be hidden with filters: %v", tt.Texts())
+	// 存在过滤条件时只显示文件类别，应用与窗口标签消失。
+	if tt.HasText("应用 (0)") || tt.HasText("窗口 (0)") {
+		t.Fatalf("apps/window tabs should be hidden with filters: %v", tt.Texts())
 	}
 	if !tt.HasText("文件 (1)") || !tt.HasText("FileOne") {
 		t.Fatalf("files tab missing with filters: %v", tt.Texts())
@@ -555,7 +618,7 @@ func TestMixedSearchEmptyStateShowsTabs(t *testing.T) {
 	h.query.Set("x")
 	h.page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionApps})
 	tt.Frame()
-	if !tt.HasText("应用 (0)") || !tt.HasText("文件 (0)") {
+	if !tt.HasText("应用 (0)") || !tt.HasText("文件 (0)") || !tt.HasText("窗口 (0)") {
 		t.Fatalf("empty mixed search missing tabs: %v", tt.Texts())
 	}
 	if !tt.HasText("没有结果") {

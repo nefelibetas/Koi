@@ -68,6 +68,8 @@ func modeName(mode PageKind) string {
 		return locales.ModeApps()
 	case PageFiles:
 		return locales.ModeFiles()
+	case PageWindows:
+		return locales.ModeWindows()
 	case PageWeb:
 		return locales.ModeWeb()
 	case PageClipboard:

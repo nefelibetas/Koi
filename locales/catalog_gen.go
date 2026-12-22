@@ -476,6 +476,22 @@ func (msgs Messages) ModeFiles() string {
 	return Catalog.Format(msgs.locale, "modeFiles", nil)
 }
 
+// ModeWindows says "切换窗口"
+// in the language the app shows.
+//
+// 内容区动作项：切换到窗口切换模式。
+func ModeWindows() string {
+	return i18n.Say(func(l string) string { return In(l).ModeWindows() })
+}
+
+// ModeWindows says "切换窗口"
+// in the language of msgs.
+//
+// 内容区动作项：切换到窗口切换模式。
+func (msgs Messages) ModeWindows() string {
+	return Catalog.Format(msgs.locale, "modeWindows", nil)
+}
+
 // ModeWeb says "搜索网页"
 // in the language the app shows.
 func ModeWeb() string {
@@ -1738,6 +1754,54 @@ func MixedFiles() string {
 // in the language of msgs.
 func (msgs Messages) MixedFiles() string {
 	return Catalog.Format(msgs.locale, "mixedFiles", nil)
+}
+
+// MixedWindows says "窗口"
+// in the language the app shows.
+//
+// 主页混合搜索结果的窗口分类标签。
+func MixedWindows() string {
+	return i18n.Say(func(l string) string { return In(l).MixedWindows() })
+}
+
+// MixedWindows says "窗口"
+// in the language of msgs.
+//
+// 主页混合搜索结果的窗口分类标签。
+func (msgs Messages) MixedWindows() string {
+	return Catalog.Format(msgs.locale, "mixedWindows", nil)
+}
+
+// WindowSwitch says "切换"
+// in the language the app shows.
+//
+// 底部工具栏中激活窗口条目的操作提示。
+func WindowSwitch() string {
+	return i18n.Say(func(l string) string { return In(l).WindowSwitch() })
+}
+
+// WindowSwitch says "切换"
+// in the language of msgs.
+//
+// 底部工具栏中激活窗口条目的操作提示。
+func (msgs Messages) WindowSwitch() string {
+	return Catalog.Format(msgs.locale, "windowSwitch", nil)
+}
+
+// WindowActivateFailed says "无法切换到该窗口"
+// in the language the app shows.
+//
+// 激活目标窗口失败时的提示。
+func WindowActivateFailed() string {
+	return i18n.Say(func(l string) string { return In(l).WindowActivateFailed() })
+}
+
+// WindowActivateFailed says "无法切换到该窗口"
+// in the language of msgs.
+//
+// 激活目标窗口失败时的提示。
+func (msgs Messages) WindowActivateFailed() string {
+	return Catalog.Format(msgs.locale, "windowActivateFailed", nil)
 }
 
 // SwitchMixedResults says "切换搜索结果"

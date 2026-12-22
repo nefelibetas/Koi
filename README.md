@@ -12,10 +12,11 @@ It combines instant app and NTFS file search with web search, a clipboard histor
 
 - **Instant app search** — indexes installed applications and matches names, pinyin, and initials. Results refresh while Koi is running so newly installed apps show up without a restart.
 - **NTFS file search** — scans NTFS volumes through their MFT and keeps search results current with the USN Journal, with an on-disk index cache for faster startups. File search requires administrator rights; if UAC is declined, Koi continues to run as a standard user without file search.
-- **Mixed home search** — search apps and files together from the home page and switch between the two result sections with `Tab` / `Shift+Tab`.
+- **Mixed home search** — search apps, files, and windows together from the home page and cycle through the three result sections with `Tab` / `Shift+Tab`.
 - **Search syntax** — type a filter in home or file search and end it with a space to turn it into a chip below the search bar instead of showing the raw syntax. Supports `ext:pdf,docx`, `in:downloads` (or an absolute path), `size:>100mb` / `size:1kb..10mb`, `date:today|yesterday|week|month|7d|2026-01-01..2026-02-01`, `is:dir` / `is:file`, and `-node_modules` exclusions. Filters combine with keywords (e.g. `ext:pdf report`) or browse on their own; unrecognized tokens remain ordinary keywords, and file filters narrow home search to file results.
 - **Frecency ordering** — app and file results put frequently and recently opened items first within the same match tier without outranking more precise matches. Usage keeps the top 1000 entries in `usage.json` under the config directory.
 - **File preview** — when showing file results, a right-hand pane previews the selected file on demand: the first 16 KB of text, PNG/JPEG/GIF images, and properties such as type, size, modified time, and full path for files and folders. Network paths, binary files, and oversized images show properties only. Stale loads are cancelled when selection changes, the page changes, or the panel is hidden.
+- **Window switching** — a “Switch windows” home action opens the window-switcher mode, and typing a query in mixed home search also shows a “Windows” section. Search open top-level windows by title or process name in Z order; press `Enter` or click to bring one to the foreground, with a notice if activation fails.
 - **Web search** — built-in Bing, Baidu, Google, and DuckDuckGo engines plus custom engines using `%s` as the query placeholder. Search engine favicons are fetched and cached locally.
 - **Built-in tools** — type `=2*(3+4)` for a calculator, `ts` to show or convert Unix timestamps, `b64` / `b64 -d` for Base64, `uuid` for a UUID v4, and `hash` / `md5` / `sha1` / `sha256` for hashes. Results appear at the top of the current results; press `Enter` to copy one and keep the panel open, and unrecognized input falls back to normal search.
 - **Clipboard history** — captures text, images, file lists, and other clipboard formats in memory by default, with previews and metadata for each entry; copy an entry back to the clipboard or delete it. The history is capped at 200 entries and 32 MiB, dropping the oldest entries first. Settings can optionally save it encrypted on disk with Windows DPAPI (off by default, current user only; turning it off deletes the saved history).
@@ -36,7 +37,7 @@ Type `=2*(3+4)`, `ts`, `b64 hello`, `uuid`, or `hash hello` to use the built-in 
 | --- | --- |
 | `Alt+Space` | Show or hide Koi (configurable in Settings) |
 | `Up` / `Down` | Move selection (arrow keys also navigate the grid layout) |
-| `Tab` / `Shift+Tab` | Switch between Apps and Files in mixed home search |
+| `Tab` / `Shift+Tab` | Cycle through Apps, Files, and Windows in mixed home search |
 | `Enter` | Open the selected item |
 | `Ctrl+Enter` | Run the selected app or pinned app as administrator, where supported |
 | `Backspace` | Remove the last filter when the input is empty |

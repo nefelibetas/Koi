@@ -30,6 +30,7 @@ type ContentPaneOptions struct {
 	Results          *ui.Signal[[]launcher.ContentItem]
 	MixedApps        *ui.Signal[[]launcher.ContentItem]
 	MixedFiles       *ui.Signal[[]launcher.ContentItem]
+	MixedWindows     *ui.Signal[[]launcher.ContentItem]
 	Selected         *ui.Signal[launcher.ItemId]
 	Loading          *ui.Signal[bool]
 	FilesLoading     *ui.Signal[bool]
@@ -66,6 +67,7 @@ type ContentPane struct {
 	results        *ui.Signal[[]launcher.ContentItem]
 	mixedApps      *ui.Signal[[]launcher.ContentItem]
 	mixedFiles     *ui.Signal[[]launcher.ContentItem]
+	mixedWindows   *ui.Signal[[]launcher.ContentItem]
 	selected       *ui.Signal[launcher.ItemId]
 	loading        *ui.Signal[bool]
 	filesLoading   *ui.Signal[bool]
@@ -116,6 +118,7 @@ func NewContentPane(opts ContentPaneOptions) *ContentPane {
 		results:            opts.Results,
 		mixedApps:          opts.MixedApps,
 		mixedFiles:         opts.MixedFiles,
+		mixedWindows:       opts.MixedWindows,
 		selected:           opts.Selected,
 		loading:            opts.Loading,
 		filesLoading:       opts.FilesLoading,
@@ -263,16 +266,20 @@ func (contentPane *ContentPane) emptyStateView() {
 }
 
 // mixedTabs 是主页混合搜索结果顶部的类别切换条，同时注册 Tab 与
-// Shift+Tab 用来切换当前查看的结果来源。只在混合结果视图挂载期间生效。
+// Shift+Tab 在应用、文件、窗口三个来源之间正向/反向循环。只在混合
+// 结果视图挂载期间生效。
 func (contentPane *ContentPane) mixedTabs() {
 	ui.Row().Style(design.MixedTabs).Children(func() {
-		ui.Shortcut(0, ui.KeyTab, contentPane.toggleMixedSection)
-		ui.Shortcut(ui.Shift, ui.KeyTab, contentPane.toggleMixedSection)
-		// 存在文件过滤条件时只显示文件结果，应用标签不再出现。
+		ui.Shortcut(0, ui.KeyTab, contentPane.nextMixedSection)
+		ui.Shortcut(ui.Shift, ui.KeyTab, contentPane.previousMixedSection)
+		// 存在文件过滤条件时只显示文件结果，应用与窗口标签都不出现。
 		ui.Show(func() bool { return !contentPane.hasFilters() }, func() {
 			contentPane.mixedTab(launcher.SectionApps, icons.Apps, locales.MixedApps(), contentPane.mixedApps)
 		})
 		contentPane.mixedTab(launcher.SectionFiles, icons.Files, locales.MixedFiles(), contentPane.mixedFiles)
+		ui.Show(func() bool { return !contentPane.hasFilters() }, func() {
+			contentPane.mixedTab(launcher.SectionWindows, icons.Window, locales.MixedWindows(), contentPane.mixedWindows)
+		})
 	})
 }
 
@@ -301,16 +308,34 @@ func (contentPane *ContentPane) mixedTab(section launcher.SearchSection, icon *u
 		})
 }
 
-// toggleMixedSection 在应用与文件两类结果之间切换；只有两个类别时
-// 正向和反向都落到另一类。存在文件过滤条件时只有文件类别，不切换。
-func (contentPane *ContentPane) toggleMixedSection() {
-	if contentPane.pageState.Peek().Kind != launcher.PageHomeSearch || contentPane.hasFiltersPeek() {
+// mixedSections 是 Tab 循环的顺序；存在文件过滤条件时只有文件类别，
+// nextMixedSection/previousMixedSection 都不会切换。
+var mixedSections = []launcher.SearchSection{
+	launcher.SectionApps,
+	launcher.SectionFiles,
+	launcher.SectionWindows,
+}
+
+// nextMixedSection 处理 Tab：切换到下一个结果分类。
+func (contentPane *ContentPane) nextMixedSection() {
+	contentPane.cycleMixedSection(1)
+}
+
+// previousMixedSection 处理 Shift+Tab：切换到上一个结果分类。
+func (contentPane *ContentPane) previousMixedSection() {
+	contentPane.cycleMixedSection(-1)
+}
+
+func (contentPane *ContentPane) cycleMixedSection(delta int) {
+	page := contentPane.pageState.Peek()
+	if page.Kind != launcher.PageHomeSearch || contentPane.hasFiltersPeek() {
 		return
 	}
-	next := launcher.SectionFiles
-	if contentPane.pageState.Peek().Section == launcher.SectionFiles {
-		next = launcher.SectionApps
+	index := slices.Index(mixedSections, page.Section)
+	if index < 0 {
+		index = 0
 	}
+	next := mixedSections[(index+delta+len(mixedSections))%len(mixedSections)]
 	contentPane.chooseMixedSection(next)
 }
 
@@ -493,11 +518,12 @@ func (contentPane *ContentPane) newList(row func(launcher.ContentItem, ui.ListRo
 }
 
 // dataRowHeight 返回当前页面列表使用的固定行高。应用、动作和剪贴板行
-// 只有一行文本；文件结果（含主页混合搜索里的文件类别）额外显示路径，
-// 需要更高的固定行高。
+// 只有一行文本；文件与窗口结果额外显示路径/进程名，需要更高的固定行高。
 func (contentPane *ContentPane) dataRowHeight(page launcher.PageState) float32 {
 	if page.Kind == launcher.PageFiles ||
-		(page.Kind == launcher.PageHomeSearch && page.Section == launcher.SectionFiles) {
+		page.Kind == launcher.PageWindows ||
+		(page.Kind == launcher.PageHomeSearch &&
+			(page.Section == launcher.SectionFiles || page.Section == launcher.SectionWindows)) {
 		return design.RowFileHeight
 	}
 	return design.RowMinHeight
@@ -651,17 +677,24 @@ func (contentPane *ContentPane) visibleItems() []launcher.ContentItem {
 	case launcher.PageHome:
 		return contentPane.actions.Get()
 	case launcher.PageHomeSearch:
-		if page.Section == launcher.SectionFiles {
+		switch page.Section {
+		case launcher.SectionFiles:
 			if contentPane.mixedFiles == nil {
 				return nil
 			}
 			return contentPane.mixedFiles.Get()
+		case launcher.SectionWindows:
+			if contentPane.mixedWindows == nil {
+				return nil
+			}
+			return contentPane.mixedWindows.Get()
+		default:
+			if contentPane.mixedApps == nil {
+				return nil
+			}
+			return contentPane.mixedApps.Get()
 		}
-		if contentPane.mixedApps == nil {
-			return nil
-		}
-		return contentPane.mixedApps.Get()
-	case launcher.PageApps, launcher.PageClipboard:
+	case launcher.PageApps, launcher.PageWindows, launcher.PageClipboard:
 		return contentPane.results.Get()
 	case launcher.PageFiles:
 		if contentPane.query.Get() != "" || contentPane.hasFilters() {
@@ -695,7 +728,7 @@ func (contentPane *ContentPane) loadingApps() bool {
 	}
 	page := contentPane.pageState.Get()
 	return page.Kind == launcher.PageApps ||
-		(page.Kind == launcher.PageHomeSearch && page.Section != launcher.SectionFiles)
+		(page.Kind == launcher.PageHomeSearch && page.Section == launcher.SectionApps)
 }
 
 // loadingFiles 报告文件索引是否仍在构建，此时文件结果视图显示索引提示。
@@ -771,7 +804,7 @@ func (contentPane *ContentPane) emptyText() string {
 		if contentPane.isClipboardMode() {
 			return locales.ClipboardEmpty()
 		}
-		if page.Kind == launcher.PageApps {
+		if page.Kind == launcher.PageApps || page.Kind == launcher.PageWindows {
 			return locales.NoResults()
 		}
 		return locales.TypeToSearch()

@@ -21,6 +21,7 @@ import (
 	"koi/internal/pages"
 	"koi/internal/shell"
 	"koi/internal/usage"
+	"koi/internal/windows"
 	"koi/locales"
 
 	"github.com/egoist/mygo"
@@ -61,12 +62,14 @@ type Launcher struct {
 	Actions *ui.Signal[[]launcher.ContentItem]
 	// 显式模式的搜索结果
 	Results *ui.Signal[[]launcher.ContentItem]
-	// 主页混合搜索的两类结果
-	MixedApps  *ui.Signal[[]launcher.ContentItem]
-	MixedFiles *ui.Signal[[]launcher.ContentItem]
+	// 主页混合搜索的三类结果
+	MixedApps    *ui.Signal[[]launcher.ContentItem]
+	MixedFiles   *ui.Signal[[]launcher.ContentItem]
+	MixedWindows *ui.Signal[[]launcher.ContentItem]
 	// 主页混合搜索每类结果的选中记忆，只由主线程读写。
-	mixedAppSelection  launcher.ItemId
-	mixedFileSelection launcher.ItemId
+	mixedAppSelection    launcher.ItemId
+	mixedFileSelection   launcher.ItemId
+	mixedWindowSelection launcher.ItemId
 	// 已安装应用目录：列表、搜索和图标缓存
 	Apps *apps.Catalog
 	// 文件索引：全盘 NTFS 文件名与元数据
@@ -159,6 +162,7 @@ func NewLauncher() *Launcher {
 	results := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
 	mixedApps := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
 	mixedFiles := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
+	mixedWindows := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
 	selected := ui.NewSignal(launcher.ItemId(""))
 	stored := loadSettings()
 	stored.HomeLayout = launcher.NormalizeHomeLayout(stored.HomeLayout)
@@ -236,6 +240,7 @@ func NewLauncher() *Launcher {
 		Results:              results,
 		MixedApps:            mixedApps,
 		MixedFiles:           mixedFiles,
+		MixedWindows:         mixedWindows,
 		Selected:             selected,
 		SearchEngine:         searchEngine,
 		Engines:              engineSignal,
@@ -277,6 +282,7 @@ func NewLauncher() *Launcher {
 		Results:          results,
 		MixedApps:        mixedApps,
 		MixedFiles:       mixedFiles,
+		MixedWindows:     mixedWindows,
 		Selected:         selected,
 		Loading:          launcher.Apps.Loading,
 		FilesLoading:     launcher.Files.Loading,
@@ -450,6 +456,7 @@ func (l *Launcher) watchPageTransitions() {
 				if s.query != "" || s.filters > 0 {
 					l.mixedAppSelection = ""
 					l.mixedFileSelection = ""
+					l.mixedWindowSelection = ""
 					section := launcher.SectionApps
 					if s.filters > 0 {
 						section = launcher.SectionFiles
@@ -480,6 +487,7 @@ func (l *Launcher) watchPageTransitions() {
 // 结果；应用模式 Query 为空时返回全部应用；文件模式按查询搜索并分页；
 // 剪贴板模式按查询过滤内存历史；网页模式按 Enter 直接打开浏览器。
 func (l *Launcher) watchResults() {
+	hidden := ui.Current().WindowHidden()
 	type state struct {
 		query          string
 		kind           launcher.PageKind
@@ -488,6 +496,7 @@ func (l *Launcher) watchResults() {
 		filesLimit     int
 		clipboardCount int
 		filterSig      string
+		hidden         bool
 	}
 	ui.Watch(
 		func() state {
@@ -499,6 +508,7 @@ func (l *Launcher) watchResults() {
 				filesLimit:     l.fileLimit.Get(),
 				clipboardCount: len(l.ClipboardEntries.Get()),
 				filterSig:      filterSignature(l.filtersGet()),
+				hidden:         hidden.Get(),
 			}
 		},
 		func(s state, prev state) {
@@ -509,6 +519,9 @@ func (l *Launcher) watchResults() {
 				}
 				if l.MixedFiles != nil && len(l.MixedFiles.Peek()) > 0 {
 					l.MixedFiles.Set(nil)
+				}
+				if l.MixedWindows != nil && len(l.MixedWindows.Peek()) > 0 {
+					l.MixedWindows.Set(nil)
 				}
 			} else if l.Results != nil && len(l.Results.Peek()) > 0 {
 				l.Results.Set(nil)
@@ -530,7 +543,8 @@ func (l *Launcher) watchResults() {
 			if l.Usage != nil && (s.kind == launcher.PageApps || s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch) {
 				appRank, fileRanks = l.usageRanks(now)
 			}
-			if s.kind == launcher.PageApps || s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch {
+			if s.kind == launcher.PageApps || s.kind == launcher.PageFiles ||
+				s.kind == launcher.PageHomeSearch || s.kind == launcher.PageWindows {
 				tools = launcher.ToolItems(s.query, now)
 			}
 			fileSearch := s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch
@@ -555,22 +569,33 @@ func (l *Launcher) watchResults() {
 					// 结果仍放在列表最前面，与文件结果共存。
 					results, hasMore := l.Files.SearchFilteredRanked(s.query, filters, limit, fileRanks)
 					l.MixedApps.Set(nil)
+					if l.MixedWindows != nil {
+						l.MixedWindows.Set(nil)
+					}
 					l.MixedFiles.Set(withTools(tools, fileContentItems(results, s.query)))
 					l.fileHasMore.Set(hasMore)
 					break
 				}
-				// 两类结果同时计算，Tab 切换当前来源时无需重新搜索。小工具
-				// 结果在两种分类里都放在最前面，切换分类后仍能直接复制。
+				// 三类结果同时计算，Tab 切换当前来源时无需重新搜索。小工具
+				// 结果在三类里都放在最前面，切换分类后仍能直接复制。
 				apps := withTools(tools, l.Apps.SearchRanked(s.query, appRank))
 				results, hasMore := l.Files.SearchLimitRanked(s.query, limit, fileRanks)
 				l.MixedApps.Set(apps)
 				l.MixedFiles.Set(withTools(tools, fileContentItems(results, s.query)))
+				if l.MixedWindows != nil {
+					l.MixedWindows.Set(withTools(tools, l.windowResults(s.query, s.hidden)))
+				}
 				l.fileHasMore.Set(hasMore)
 			case launcher.PageFiles:
 				limit := max(s.filesLimit, files.PageSize)
 				results, hasMore := l.Files.SearchFilteredRanked(s.query, filters, limit, fileRanks)
 				l.Results.Set(withTools(tools, fileContentItems(results, s.query)))
 				l.fileHasMore.Set(hasMore)
+			case launcher.PageWindows:
+				l.Results.Set(withTools(tools, l.windowResults(s.query, s.hidden)))
+				if l.fileHasMore.Peek() {
+					l.fileHasMore.Set(false)
+				}
 			case launcher.PageClipboard:
 				entries := clipboard.Filter(l.ClipboardEntries.Peek(), s.query)
 				l.Results.Set(clipboardContentItems(entries, s.query))
@@ -613,9 +638,9 @@ func (l *Launcher) scheduleMemoryRelease() {
 	})
 }
 
-// selectMixedSection 切换主页混合搜索的当前类别，并记住两个类别各自的
-// 选中项。切换后把 Selected 恢复为新类别上次的选中项（不存在时由内容区
-// 的选中项校验落到第一项）。
+// selectMixedSection 切换主页混合搜索的当前类别，并记住应用、文件、窗口
+// 三类各自的选中项。切换后把 Selected 恢复为新类别上次的选中项（不存在
+// 时由内容区的选中项校验落到第一项）。
 func (l *Launcher) selectMixedSection(section launcher.SearchSection) {
 	page := l.PageState.Peek()
 	if page.Kind != launcher.PageHomeSearch || page.Section == section {
@@ -629,14 +654,19 @@ func (l *Launcher) selectMixedSection(section launcher.SearchSection) {
 		l.mixedAppSelection = l.Selected.Peek()
 	case launcher.SectionFiles:
 		l.mixedFileSelection = l.Selected.Peek()
+	case launcher.SectionWindows:
+		l.mixedWindowSelection = l.Selected.Peek()
 	}
 	page.Section = section
 	l.PageState.Set(page)
-	remembered := launcher.ItemId("")
-	if section == launcher.SectionFiles {
-		remembered = l.mixedFileSelection
-	} else {
+	var remembered launcher.ItemId
+	switch section {
+	case launcher.SectionApps:
 		remembered = l.mixedAppSelection
+	case launcher.SectionFiles:
+		remembered = l.mixedFileSelection
+	case launcher.SectionWindows:
+		remembered = l.mixedWindowSelection
 	}
 	l.Selected.Set(remembered)
 }
@@ -743,6 +773,42 @@ func clipboardEntriesEqual(a, b []clipboard.Entry) bool {
 		}
 	}
 	return true
+}
+
+// windowResults 枚举并匹配当前打开的顶层窗口；面板隐藏时跳过枚举。
+func (l *Launcher) windowResults(query string, hidden bool) []launcher.ContentItem {
+	if hidden {
+		return nil
+	}
+	list, err := windows.List()
+	if err != nil {
+		log.Print("list windows: ", err)
+		return nil
+	}
+	return windowContentItems(windows.Match(list, query), query)
+}
+
+// windowContentItems 把窗口列表转换成合成条目；副标题显示所属进程名。
+func windowContentItems(list []windows.Window, query string) []launcher.ContentItem {
+	if len(list) == 0 {
+		return nil
+	}
+	items := make([]launcher.ContentItem, 0, len(list))
+	for _, window := range list {
+		detail := window.Process
+		if detail == "" && window.ProcessID != 0 {
+			detail = fmt.Sprintf("PID %d", window.ProcessID)
+		}
+		items = append(items, launcher.ContentItem{
+			Id:         launcher.WindowId(window.Handle),
+			Icon:       icons.Window,
+			Name:       window.Title,
+			Highlights: launcher.LiteralHighlights(window.Title, query),
+			Path:       detail,
+			Size:       -1,
+		})
+	}
+	return items
 }
 
 // withTools 把内置小工具的合成条目放在普通搜索结果最前面。
@@ -1058,6 +1124,21 @@ func (l *Launcher) activateItem(item launcher.ContentItem) {
 			return
 		}
 		ui.Current().Toast(locales.ToolCopied())
+		return
+	}
+	// 窗口切换条目：先把目标窗口带到前台（面板仍在前台时更容易成功），
+	// 再清空状态并隐藏面板；失败时保留面板并提示。
+	if strings.HasPrefix(string(item.Id), "window:") {
+		handle, ok := launcher.ParseWindowId(item.Id)
+		if !ok {
+			return
+		}
+		if err := windows.Activate(handle); err != nil {
+			log.Print("activate window: ", err)
+			ui.Current().Toast(locales.WindowActivateFailed())
+			return
+		}
+		l.resetToRoot()
 		return
 	}
 	// 显式搜索模式动作只切换页面，不隐藏面板；输入框继续持有焦点。

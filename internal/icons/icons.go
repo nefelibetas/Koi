@@ -22,6 +22,8 @@ var (
 	Apps = must("layout-grid")
 	// Files 表示搜索文件模式。
 	Files = must("file")
+	// Window 表示窗口切换模式。
+	Window = must("app-window")
 	// Web 表示搜索网页模式。
 	Web = must("globe")
 	// Clipboard 表示剪贴板模式。

@@ -20,6 +20,8 @@ const (
 	PageApps PageKind = "app"
 	// PageFiles 是显式文件搜索模式。
 	PageFiles PageKind = "files"
+	// PageWindows 是显式窗口切换模式，Query 为空时按 Z 顺序展示全部窗口。
+	PageWindows PageKind = "windows"
 	// PageWeb 是网页搜索模式。
 	PageWeb PageKind = "web"
 	// PageClipboard 是剪贴板历史模式。
@@ -30,8 +32,9 @@ const (
 type SearchSection string
 
 const (
-	SectionApps  SearchSection = "apps"
-	SectionFiles SearchSection = "files"
+	SectionApps    SearchSection = "apps"
+	SectionFiles   SearchSection = "files"
+	SectionWindows SearchSection = "windows"
 )
 
 // PageState 是主面板的完整页面状态。Section 只在 Kind 为 PageHomeSearch
@@ -44,7 +47,7 @@ type PageState struct {
 // IsExplicitMode 报告当前是否为可通过动作项进入的显式搜索模式。
 func (p PageState) IsExplicitMode() bool {
 	switch p.Kind {
-	case PageApps, PageFiles, PageWeb, PageClipboard:
+	case PageApps, PageFiles, PageWindows, PageWeb, PageClipboard:
 		return true
 	default:
 		return false
@@ -60,6 +63,7 @@ func (p PageState) IsHomeSearch() bool {
 var AllModes = []PageKind{
 	PageApps,
 	PageFiles,
+	PageWindows,
 	PageWeb,
 	PageClipboard,
 }
@@ -71,6 +75,8 @@ func ModeIcon(kind PageKind) *ui.SVG {
 		return icons.Apps
 	case PageFiles:
 		return icons.Files
+	case PageWindows:
+		return icons.Window
 	case PageWeb:
 		return icons.Web
 	case PageClipboard:

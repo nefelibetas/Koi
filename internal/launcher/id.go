@@ -1,6 +1,11 @@
 package launcher
 
-import "github.com/egoist/mygo"
+import (
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo"
+)
 
 // 动作项的 ID；其余条目用下面的构造函数生成。
 const (
@@ -40,4 +45,23 @@ func BookmarkId(id string) ItemId {
 // ClipboardId 返回剪贴板历史条目的条目 ID。
 func ClipboardId(id string) ItemId {
 	return ItemId("clipboard:" + id)
+}
+
+// WindowId 返回窗口切换条目的条目 ID。
+func WindowId(handle uintptr) ItemId {
+	return ItemId("window:" + strconv.FormatUint(uint64(handle), 16))
+}
+
+// ParseWindowId 从条目 ID 解析窗口句柄；不是窗口条目或格式错误时返回 false。
+func ParseWindowId(id ItemId) (uintptr, bool) {
+	raw := string(id)
+	const prefix = "window:"
+	if !strings.HasPrefix(raw, prefix) {
+		return 0, false
+	}
+	value, err := strconv.ParseUint(strings.TrimPrefix(raw, prefix), 16, 64)
+	if err != nil || value == 0 {
+		return 0, false
+	}
+	return uintptr(value), true
 }

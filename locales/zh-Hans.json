@@ -106,6 +106,10 @@
 	},
 	"modeApps": "搜索应用",
 	"modeFiles": "搜索文件",
+	"modeWindows": "切换窗口",
+	"@modeWindows": {
+		"description": "内容区动作项：切换到窗口切换模式。"
+	},
 	"modeWeb": "搜索网页",
 	"modeClipboard": "搜索剪贴板",
 	"addBookmark": "添加书签",
@@ -358,6 +362,18 @@
 	"settingsDefaultEngine": "默认",
 	"mixedApps": "应用",
 	"mixedFiles": "文件",
+	"mixedWindows": "窗口",
+	"@mixedWindows": {
+		"description": "主页混合搜索结果的窗口分类标签。"
+	},
+	"windowSwitch": "切换",
+	"@windowSwitch": {
+		"description": "底部工具栏中激活窗口条目的操作提示。"
+	},
+	"windowActivateFailed": "无法切换到该窗口",
+	"@windowActivateFailed": {
+		"description": "激活目标窗口失败时的提示。"
+	},
 	"switchMixedResults": "切换搜索结果",
 	"settingsHomeLayout": "主页布局",
 	"settingsHomeLayoutHint": "主页空白时使用列表或网格显示；搜索结果始终使用列表",

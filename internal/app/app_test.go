@@ -21,6 +21,7 @@ import (
 	"koi/internal/files"
 	"koi/internal/launcher"
 	"koi/internal/usage"
+	"koi/internal/windows"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -117,10 +118,14 @@ func TestWatchPageTransitionsWithFilters(t *testing.T) {
 	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionFiles {
 		t.Fatalf("filters only gave %+v", got)
 	}
-	// 条件存在时不允许切回应用类别。
+	// 条件存在时不允许切到应用或窗口类别。
 	l.selectMixedSection(launcher.SectionApps)
 	if got := page.Peek(); got.Section != launcher.SectionFiles {
 		t.Fatalf("switched to apps with filters: %+v", got)
+	}
+	l.selectMixedSection(launcher.SectionWindows)
+	if got := page.Peek(); got.Section != launcher.SectionFiles {
+		t.Fatalf("switched to windows with filters: %+v", got)
 	}
 	// 清空关键词后只要还有条件就继续留在混合搜索。
 	query.Set("abc")
@@ -167,6 +172,50 @@ func TestSelectMixedSectionRemembersSelections(t *testing.T) {
 	l.selectMixedSection(launcher.SectionApps)
 	if got := selected.Peek(); got != "app:two" {
 		t.Fatalf("apps selection after changes %q", got)
+	}
+
+	// 第三个分类（窗口）也有独立的选中记忆。
+	l.selectMixedSection(launcher.SectionWindows)
+	if got := selected.Peek(); got != "" {
+		t.Fatalf("first windows switch selected %q, want empty", got)
+	}
+	selected.Set("window:one")
+	l.selectMixedSection(launcher.SectionApps)
+	if got := selected.Peek(); got != "app:two" {
+		t.Fatalf("apps selection with windows %q", got)
+	}
+	l.selectMixedSection(launcher.SectionWindows)
+	if got := selected.Peek(); got != "window:one" {
+		t.Fatalf("restored windows selection %q", got)
+	}
+}
+
+func TestWindowContentItems(t *testing.T) {
+	items := windowContentItems([]windows.Window{{
+		Handle:    0x2a,
+		Title:     "Report - Chrome",
+		Process:   "chrome.exe",
+		ProcessID: 42,
+	}}, "report")
+	if len(items) != 1 {
+		t.Fatalf("items = %+v", items)
+	}
+	item := items[0]
+	if item.Id != launcher.WindowId(0x2a) || item.Name != "Report - Chrome" || item.Path != "chrome.exe" || item.Size != -1 {
+		t.Fatalf("window item = %+v", item)
+	}
+	if len(item.Highlights) != 1 || item.Highlights[0].Start != 0 || item.Highlights[0].End != 6 {
+		t.Fatalf("window highlights = %+v", item.Highlights)
+	}
+	if handle, ok := launcher.ParseWindowId(item.Id); !ok || handle != 0x2a {
+		t.Fatalf("window id roundtrip = %x, %v", handle, ok)
+	}
+	if got := windowContentItems(nil, "x"); got != nil {
+		t.Fatalf("empty windows = %+v", got)
+	}
+	noProcess := windowContentItems([]windows.Window{{Handle: 0x2b, Title: "No Process", ProcessID: 99}}, "")
+	if len(noProcess) != 1 || noProcess[0].Path != "PID 99" {
+		t.Fatalf("fallback process = %+v", noProcess)
 	}
 }
 
@@ -389,6 +438,13 @@ func TestWatchResultsPrependsTools(t *testing.T) {
 	tt.Frame()
 	if got := results.Peek(); len(got) != 1 || got[0].Id != "tool:0" || got[0].CopyText != "14" {
 		t.Fatalf("unfiltered file tool results = %+v", got)
+	}
+
+	// 显式窗口模式下工具结果同样排在最前面。
+	page.Set(launcher.PageState{Kind: launcher.PageWindows})
+	tt.Frame()
+	if got := results.Peek(); len(got) == 0 || got[0].Id != "tool:0" || got[0].CopyText != "14" {
+		t.Fatalf("window mode tool results = %+v", got)
 	}
 }
 
