@@ -28,6 +28,16 @@ var (
 	Web = must("globe")
 	// Clipboard 表示剪贴板模式。
 	Clipboard = must("clipboard")
+	// Tools 表示主页上的小工具入口。
+	Tools = must("wrench")
+	// Filter 是搜索栏过滤设置按钮的漏斗图标。
+	Filter = must("filter")
+	// Calculator / Clock / Code / Fingerprint / Hash 是小工具列表图标。
+	Calculator  = must("calculator")
+	Clock       = must("clock")
+	Code        = must("code")
+	Fingerprint = must("fingerprint")
+	Hash        = must("hash")
 	// Image 表示图片内容。
 	Image = must("image")
 	// Back 是返回默认搜索模式的箭头，位于模式图标左侧。

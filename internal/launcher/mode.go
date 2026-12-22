@@ -26,6 +26,9 @@ const (
 	PageWeb PageKind = "web"
 	// PageClipboard 是剪贴板历史模式。
 	PageClipboard PageKind = "clipboard"
+	// PageTools 是小工具模式。Tool 为空时展示工具选择列表，非空时展示
+	// 对应工具的参数输入与结果。
+	PageTools PageKind = "tools"
 )
 
 // SearchSection 是主页混合搜索结果当前查看的来源。
@@ -38,16 +41,17 @@ const (
 )
 
 // PageState 是主面板的完整页面状态。Section 只在 Kind 为 PageHomeSearch
-// 时有意义；其它页面忽略它。
+// 时有意义；Tool 只在 Kind 为 PageTools 时有意义，为空表示工具选择列表。
 type PageState struct {
 	Kind    PageKind
 	Section SearchSection
+	Tool    string
 }
 
 // IsExplicitMode 报告当前是否为可通过动作项进入的显式搜索模式。
 func (p PageState) IsExplicitMode() bool {
 	switch p.Kind {
-	case PageApps, PageFiles, PageWindows, PageWeb, PageClipboard:
+	case PageApps, PageFiles, PageWindows, PageWeb, PageClipboard, PageTools:
 		return true
 	default:
 		return false
@@ -66,6 +70,7 @@ var AllModes = []PageKind{
 	PageWindows,
 	PageWeb,
 	PageClipboard,
+	PageTools,
 }
 
 // ModeIcon 返回页面或搜索模式对应的图标，未知值回退到放大镜。
@@ -81,6 +86,8 @@ func ModeIcon(kind PageKind) *ui.SVG {
 		return icons.Web
 	case PageClipboard:
 		return icons.Clipboard
+	case PageTools:
+		return icons.Tools
 	default:
 		return icons.Search
 	}

@@ -15,6 +15,7 @@ type paneHarness struct {
 	query        *ui.Signal[string]
 	page         *ui.Signal[launcher.PageState]
 	filters      *ui.Signal[[]files.Filter]
+	filtersOpen  *ui.Signal[bool]
 	layout       *ui.Signal[launcher.HomeLayout]
 	actions      *ui.Signal[[]launcher.ContentItem]
 	results      *ui.Signal[[]launcher.ContentItem]
@@ -70,6 +71,7 @@ func newPaneHarness(t *testing.T, layout launcher.HomeLayout, setup ...func(*ui.
 		filters: ui.NewSignalFunc([]files.Filter(nil), func(a, b []files.Filter) bool {
 			return slices.EqualFunc(a, b, files.Filter.Equal)
 		}),
+		filtersOpen:  ui.NewSignal(false),
 		layout:       ui.NewSignal(layout),
 		actions:      ui.NewSignalFunc(homeTestItems(), nil),
 		results:      ui.NewSignalFunc([]launcher.ContentItem(nil), nil),
@@ -89,7 +91,7 @@ func newPaneHarness(t *testing.T, layout launcher.HomeLayout, setup ...func(*ui.
 		}
 	}
 	h.inputPane = NewInputPane(
-		h.query, h.page, h.filters, engine, engines, adding, addingBookmark,
+		h.query, h.page, h.filters, h.filtersOpen, engine, engines, adding, addingBookmark,
 		nil, nil, nil,
 		func() {
 			if h.contentPane != nil {
@@ -102,6 +104,7 @@ func newPaneHarness(t *testing.T, layout launcher.HomeLayout, setup ...func(*ui.
 		Query:          h.query,
 		PageState:      h.page,
 		Filters:        h.filters,
+		FiltersOpen:    h.filtersOpen,
 		HomeLayout:     h.layout,
 		SearchEngine:   engine,
 		Engines:        engines,
@@ -501,6 +504,180 @@ func TestMixedSearchTabCyclesThroughWindows(t *testing.T) {
 	}
 	if !tt.Focused("搜索") {
 		t.Fatal("Tab cycle moved focus out of the input")
+	}
+}
+
+func TestFilterSettingsPanelAddsAndValidatesFilters(t *testing.T) {
+	h := newPaneHarness(t, launcher.HomeLayoutList)
+	tt := h.tt
+	h.filtersOpen.Set(true)
+	tt.Frame()
+	if !tt.Focused("过滤值") {
+		t.Fatal("filter input did not autofocus")
+	}
+	if !tt.HasText("过滤设置") || !tt.HasText("按扩展名过滤，例如 ext:pdf,docx") {
+		t.Fatalf("filter panel missing: %v", tt.Texts())
+	}
+
+	// 默认类型：输入值并点击添加生成 ext: 条件。
+	if err := tt.Focus("过滤值"); err != nil {
+		t.Fatalf("focus filter input: %v", err)
+	}
+	tt.Type("pdf")
+	if err := tt.Click("添加"); err != nil {
+		t.Fatalf("click add: %v", err)
+	}
+	tt.Frame()
+	got := h.filters.Peek()
+	if len(got) != 1 || got[0].Kind != files.FilterExt || got[0].Raw != "ext:pdf" {
+		t.Fatalf("filters after ext add = %+v", got)
+	}
+	if !tt.Focused("过滤值") {
+		t.Fatal("filter input lost focus after clicking add")
+	}
+
+	// 切换类别为大小，添加 size 条件。
+	if err := tt.Click("大小"); err != nil {
+		t.Fatalf("click size kind: %v", err)
+	}
+	if err := tt.Focus("过滤值"); err != nil {
+		t.Fatalf("focus filter input: %v", err)
+	}
+	tt.Type(">1mb")
+	tt.Frame()
+	if err := tt.Click("添加"); err != nil {
+		t.Fatalf("click add size: %v", err)
+	}
+	tt.Frame()
+	got = h.filters.Peek()
+	if len(got) != 2 || got[1].Kind != files.FilterSize || got[1].Raw != "size:>1mb" {
+		t.Fatalf("filters after size add = %+v", got)
+	}
+
+	// 非法值显示错误且不修改条件；允许直接粘贴原始语法。
+	if err := tt.Focus("过滤值"); err != nil {
+		t.Fatalf("focus filter input: %v", err)
+	}
+	tt.Type("abc")
+	tt.Frame()
+	if err := tt.Click("添加"); err != nil {
+		t.Fatalf("click add invalid: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("无法识别的过滤条件，请检查格式") || len(h.filters.Peek()) != 2 {
+		t.Fatalf("invalid filter result: filters=%+v texts=%v", h.filters.Peek(), tt.Texts())
+	}
+	if err := tt.Focus("过滤值"); err != nil {
+		t.Fatalf("refocus filter input: %v", err)
+	}
+	tt.Key(0, ui.KeyBackspace)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Type("ext:md")
+	tt.Frame()
+	if err := tt.Click("添加"); err != nil {
+		t.Fatalf("click add pasted syntax: %v", err)
+	}
+	tt.Frame()
+	got = h.filters.Peek()
+	if len(got) != 3 || got[2].Kind != files.FilterExt || got[2].Raw != "ext:md" {
+		t.Fatalf("filters after pasted syntax = %+v", got)
+	}
+
+	// 清空条件按钮清空全部条件。
+	if err := tt.Click("清空条件"); err != nil {
+		t.Fatalf("click clear filters: %v", err)
+	}
+	tt.Frame()
+	if len(h.filters.Peek()) != 0 {
+		t.Fatalf("filters after clear = %+v", h.filters.Peek())
+	}
+
+	// 进入工具模式后过滤面板不显示。
+	h.page.Set(launcher.PageState{Kind: launcher.PageTools, Tool: launcher.ToolCalc})
+	tt.Frame()
+	if _, ok := tt.Find("过滤设置"); ok {
+		t.Fatalf("filter panel shown in tool mode: %v", tt.Texts())
+	}
+}
+
+func TestFilterSettingsEnterSubmitAndEscapeOrder(t *testing.T) {
+	h := newPaneHarness(t, launcher.HomeLayoutList)
+	tt := h.tt
+	h.filtersOpen.Set(true)
+	tt.Frame()
+	if err := tt.Focus("过滤值"); err != nil {
+		t.Fatalf("focus filter input: %v", err)
+	}
+	tt.Type("pdf")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got := h.filters.Peek(); len(got) != 1 || got[0].Raw != "ext:pdf" {
+		t.Fatalf("filters after enter submit = %+v", got)
+	}
+	if !tt.Focused("过滤值") {
+		t.Fatal("filter input lost focus after enter submit")
+	}
+
+	// 查询为空时第一次 Esc 清空过滤条件，第二次 Esc 退出。
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if len(h.filters.Peek()) != 0 || h.exits != 0 {
+		t.Fatalf("first Esc: filters=%+v exits=%d", h.filters.Peek(), h.exits)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if h.exits != 1 {
+		t.Fatalf("second Esc exits = %d", h.exits)
+	}
+}
+
+func TestFilterSettingsPanelHiddenInOtherModes(t *testing.T) {
+	h := newPaneHarness(t, launcher.HomeLayoutList)
+	h.filtersOpen.Set(true)
+	h.results.Set(mixedTestItems("app", "Alpha"))
+	h.page.Set(launcher.PageState{Kind: launcher.PageApps})
+	h.tt.Frame()
+	if _, ok := h.tt.Find("过滤设置"); ok {
+		t.Fatal("filter panel shown on apps mode")
+	}
+	if !h.tt.HasText("Alpha") {
+		t.Fatalf("apps results missing: %v", h.tt.Texts())
+	}
+}
+
+func TestToolModeUsesToolLayoutAndRowHeight(t *testing.T) {
+	h := newPaneHarness(t, launcher.HomeLayoutList)
+	tt := h.tt
+	h.page.Set(launcher.PageState{Kind: launcher.PageTools})
+	tt.Frame()
+	if _, ok := tt.Find("过滤设置"); ok {
+		t.Fatal("filter button shown on tools page")
+	}
+	// 进入具体工具后空参数显示对应工具提示，并隐藏文件预览分栏。
+	h.page.Set(launcher.PageState{Kind: launcher.PageTools, Tool: launcher.ToolCalc})
+	tt.Frame()
+	if !tt.HasText(launcher.ToolHint(launcher.ToolCalc)) {
+		t.Fatalf("calc empty state hint missing: %v", tt.Texts())
+	}
+}
+
+func TestMixedToolQueryHidesTabs(t *testing.T) {
+	h := newPaneHarness(t, launcher.HomeLayoutList)
+	tt := h.tt
+	h.query.Set(">ca")
+	h.mixedApps.Set(launcher.ToolChoices("ca"))
+	h.filtersOpen.Set(true)
+	h.page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionApps})
+	tt.Frame()
+	if tt.HasText("应用 (") || tt.HasText("文件 (0)") {
+		t.Fatalf("mixed tabs shown during tool query: %v", tt.Texts())
+	}
+	if _, ok := tt.Find("过滤值"); ok {
+		t.Fatal("filter panel shown during tool query")
+	}
+	if !tt.HasText(launcher.Tools()[0].Name) {
+		t.Fatalf("tool choices not shown: %v", tt.Texts())
 	}
 }
 

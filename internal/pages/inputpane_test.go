@@ -24,7 +24,7 @@ func TestEscape(t *testing.T) {
 	engine := ui.NewSignal(launcher.DefaultSearchEngineId)
 	engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
 	exits := 0
-	pane := NewInputPane(query, page, newTestFilters(), engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, func() { exits++ })
+	pane := NewInputPane(query, page, newTestFilters(), ui.NewSignal(false), engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, func() { exits++ })
 	tt := ui.NewTester(func() { pane.View() }, 480, 240)
 	defer tt.Close()
 	tt.SetLocale("zh-Hans")
@@ -70,7 +70,7 @@ func TestSearchFilterTokenInput(t *testing.T) {
 	engine := ui.NewSignal(launcher.DefaultSearchEngineId)
 	engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
 	exits := 0
-	pane := NewInputPane(query, page, filters, engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, func() { exits++ })
+	pane := NewInputPane(query, page, filters, ui.NewSignal(false), engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, func() { exits++ })
 	tt := ui.NewTester(func() { pane.View() }, 520, 240)
 	defer tt.Close()
 	tt.SetLocale("zh-Hans")
@@ -154,12 +154,144 @@ func TestSearchFilterTokenInput(t *testing.T) {
 	}
 }
 
+func TestFilterButtonVisibilityBadgeAndToggle(t *testing.T) {
+	query := ui.NewSignal("")
+	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
+	filters := newTestFilters()
+	filtersOpen := ui.NewSignal(false)
+	engine := ui.NewSignal(launcher.DefaultSearchEngineId)
+	engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
+	pane := NewInputPane(query, page, filters, filtersOpen, engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, nil)
+	tt := ui.NewTester(func() { pane.View() }, 520, 240)
+	defer tt.Close()
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	if _, ok := tt.Find("过滤设置"); !ok {
+		t.Fatalf("filter button missing on home: %v", tt.Texts())
+	}
+	if err := tt.Click("过滤设置"); err != nil {
+		t.Fatalf("click filter button: %v", err)
+	}
+	if !filtersOpen.Peek() {
+		t.Fatal("filter panel not opened")
+	}
+	if err := tt.Click("过滤设置"); err != nil {
+		t.Fatalf("click filter button again: %v", err)
+	}
+	if filtersOpen.Peek() {
+		t.Fatal("filter panel not closed")
+	}
+
+	ext, _ := files.ParseFilterToken("ext:pdf")
+	size, _ := files.ParseFilterToken("size:>1mb")
+	filters.Set([]files.Filter{ext, size})
+	tt.Frame()
+	if !tt.HasText("2") {
+		t.Fatalf("filter badge count missing: %v", tt.Texts())
+	}
+
+	// 工具模式、其它显式模式以及正在输入 `>` 选择工具时都不显示过滤按钮。
+	for _, state := range []launcher.PageState{
+		{Kind: launcher.PageTools, Tool: launcher.ToolCalc},
+		{Kind: launcher.PageApps},
+	} {
+		page.Set(state)
+		tt.Frame()
+		if _, ok := tt.Find("过滤设置"); ok {
+			t.Fatalf("filter button shown on %+v", state)
+		}
+	}
+	page.Set(launcher.PageState{Kind: launcher.PageHome})
+	query.Set(">cal")
+	tt.Frame()
+	if _, ok := tt.Find("过滤设置"); ok {
+		t.Fatal("filter button shown while selecting a tool")
+	}
+}
+
+func TestToolTriggerOnSpaceEnterToolMode(t *testing.T) {
+	newPane := func(t *testing.T) (*ui.Signal[string], *ui.Signal[launcher.PageState], *ui.Signal[[]files.Filter], *ui.Signal[bool], *ui.Tester) {
+		t.Helper()
+		query := ui.NewSignal("")
+		page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
+		filters := newTestFilters()
+		filtersOpen := ui.NewSignal(false)
+		engine := ui.NewSignal(launcher.DefaultSearchEngineId)
+		engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
+		pane := NewInputPane(query, page, filters, filtersOpen, engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, nil)
+		tt := ui.NewTester(func() { pane.View() }, 520, 240)
+		t.Cleanup(tt.Close)
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if err := tt.Focus("搜索"); err != nil {
+			t.Fatal(err)
+		}
+		return query, page, filters, filtersOpen, tt
+	}
+
+	t.Run("enters calc tool", func(t *testing.T) {
+		query, page, _, _, tt := newPane(t)
+		tt.Type(">calc")
+		tt.Frame()
+		if _, ok := tt.Find("过滤设置"); ok {
+			t.Fatal("filter button still shown for tool query")
+		}
+		tt.Type(" ")
+		tt.Frame()
+		if got := page.Peek(); got.Kind != launcher.PageTools || got.Tool != launcher.ToolCalc {
+			t.Fatalf("page after tool trigger = %+v", got)
+		}
+		if got := query.Peek(); got != "" || tt.TextInputState().Text != "" {
+			t.Fatalf("query after tool trigger = %q / %q", got, tt.TextInputState().Text)
+		}
+		if !tt.HasText(launcher.Tools()[0].Name) {
+			t.Fatalf("tool chip name missing: %v", tt.Texts())
+		}
+		if !tt.HasExactText("|") {
+			t.Fatalf("tool input separator missing: %v", tt.Texts())
+		}
+		if _, ok := tt.Find("过滤设置"); ok {
+			t.Fatal("filter button shown in tool mode")
+		}
+	})
+
+	t.Run("case insensitive and clears filters", func(t *testing.T) {
+		query, page, filters, filtersOpen, tt := newPane(t)
+		ext, _ := files.ParseFilterToken("ext:pdf")
+		filters.Set([]files.Filter{ext})
+		filtersOpen.Set(true)
+		page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionFiles})
+		tt.Frame()
+		tt.Type(">UUID ")
+		tt.Frame()
+		if got := page.Peek(); got.Kind != launcher.PageTools || got.Tool != launcher.ToolUUID {
+			t.Fatalf("page after uppercase trigger = %+v", got)
+		}
+		if query.Peek() != "" || len(filters.Peek()) != 0 || filtersOpen.Peek() {
+			t.Fatalf("entry state: query=%q filters=%+v open=%v", query.Peek(), filters.Peek(), filtersOpen.Peek())
+		}
+	})
+
+	t.Run("unknown token stays plain search", func(t *testing.T) {
+		query, page, _, _, tt := newPane(t)
+		tt.Type(">unknown ")
+		tt.Frame()
+		if got := page.Peek(); got.Kind != launcher.PageHome {
+			t.Fatalf("unknown token changed page: %+v", got)
+		}
+		if got := query.Peek(); got != ">unknown " {
+			t.Fatalf("unknown token query = %q", got)
+		}
+	})
+}
+
 func TestClear(t *testing.T) {
 	query := ui.NewSignal("")
 	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
 	engine := ui.NewSignal(launcher.DefaultSearchEngineId)
 	engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
-	pane := NewInputPane(query, page, newTestFilters(), engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, nil)
+	pane := NewInputPane(query, page, newTestFilters(), ui.NewSignal(false), engine, engines, ui.NewSignal(false), ui.NewSignal(false), nil, nil, nil, nil, nil)
 	tt := ui.NewTester(func() { pane.View() }, 480, 240)
 	defer tt.Close()
 	tt.SetLocale("zh-Hans")

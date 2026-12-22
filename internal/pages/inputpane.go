@@ -26,6 +26,7 @@ type InputPane struct {
 	query          *ui.Signal[string]
 	pageState      *ui.Signal[launcher.PageState]
 	filters        *ui.Signal[[]files.Filter]
+	filtersOpen    *ui.Signal[bool]
 	searchEngine   *ui.Signal[string]
 	engines        *ui.Signal[[]launcher.SearchEngine]
 	adding         *ui.Signal[bool]
@@ -48,6 +49,7 @@ func NewInputPane(
 	query *ui.Signal[string],
 	pageState *ui.Signal[launcher.PageState],
 	filters *ui.Signal[[]files.Filter],
+	filtersOpen *ui.Signal[bool],
 	searchEngine *ui.Signal[string],
 	engines *ui.Signal[[]launcher.SearchEngine],
 	adding *ui.Signal[bool],
@@ -62,6 +64,7 @@ func NewInputPane(
 		query:               query,
 		pageState:           pageState,
 		filters:             filters,
+		filtersOpen:         filtersOpen,
 		searchEngine:        searchEngine,
 		engines:             engines,
 		adding:              adding,
@@ -74,8 +77,9 @@ func NewInputPane(
 	}
 }
 
-// View 是搜索栏：左侧是返回箭头（显式搜索模式时）与页面图标，中间是
-// 输入框，网页模式下输入框右侧还有搜索引擎选择器。输入框始终保持焦点，
+// View 是搜索栏：左侧是返回箭头（显式搜索模式时）与页面图标（工具模式下
+// 是具体工具标签和竖线分隔），中间是输入框，输入框右侧在可过滤页面显示
+// 过滤设置按钮，网页模式下还有搜索引擎选择器。输入框始终保持焦点，
 // ↑/↓ 由 ContentPane 的窗口快捷键处理。
 func (inputPane *InputPane) View() ui.Element {
 	return ui.Column().
@@ -95,13 +99,35 @@ func (inputPane *InputPane) View() ui.Element {
 										inputPane.cancelForm()
 										return
 									}
+									// 工具模式的参数属于当前工具，返回主页时先清空参数，
+									// 避免它被当成主页混合搜索关键词。
+									if inputPane.pageState.Peek().Kind == launcher.PageTools {
+										inputPane.Clear()
+									}
+									if inputPane.filtersOpen != nil {
+										inputPane.filtersOpen.Set(false)
+									}
 									// 返回主页时清除文件过滤条件；如果输入框里还有查询，
 									// app 的页面状态联动会把它转成主页混合搜索结果。
 									inputPane.clearFilters()
 									inputPane.pageState.Set(launcher.PageState{Kind: launcher.PageHome})
 								})
 						})
-						ui.Icon(inputPane.modeIcon).Style(design.SearchIcon)
+						ui.Show(inputPane.isActiveTool, func() {
+							ui.Dynamic(func() {
+								tool, ok := inputPane.activeToolDef()
+								if !ok {
+									return
+								}
+								ui.Row().Style(design.SearchToolChip).Children(func() {
+									ui.Icon(tool.Icon).Style(design.SearchToolChipIcon)
+									ui.Text(tool.Name).Style(design.SearchToolChipText)
+								})
+							})
+							ui.Text("|").Style(design.SearchToolSeparator)
+						}, func() {
+							ui.Icon(inputPane.modeIcon).Style(design.SearchIcon)
+						})
 					})
 					inputPane.input = ui.TextInput(inputPane.query).
 						Placeholder(inputPane.placeholder).
@@ -125,6 +151,33 @@ func (inputPane *InputPane) View() ui.Element {
 					}))
 					// 添加表单打开时，搜索框只读，用户不能继续输入关键词。
 					inputPane.input.ReadOnly(inputPane.formOpenGet)
+					// 过滤设置按钮位于输入框右侧；工具模式下隐藏，网页模式由
+					// 搜索引擎选择器取代。
+					ui.Show(inputPane.showsFilterButton, func() {
+						ui.Row().
+							Style(design.SearchFilterButton, style.Dynamic(func() style.Attr {
+								if inputPane.filtersHighlighted() {
+									return design.SearchFilterButtonActive
+								}
+								return style.Attr{}
+							})).
+							Label(locales.FilterSettings()).
+							OnClick(inputPane.toggleFilterSettings).
+							Children(func() {
+								ui.Icon(icons.Filter).Style(design.SearchFilterButtonIcon, style.Dynamic(func() style.Attr {
+									if inputPane.filtersHighlighted() {
+										return style.TextColor(design.Accent)
+									}
+									return style.Attr{}
+								}))
+								ui.Show(func() bool { return inputPane.filterCount() > 0 }, func() {
+									ui.Box().Style(design.SearchFilterBadge).Children(func() {
+										ui.Text(func() string { return strconv.Itoa(inputPane.filterCount()) }).
+											Style(design.SearchFilterBadgeText)
+									})
+								})
+							})
+					})
 					// Escape 由窗口快捷键处理：输入框先拿到它，若输入框不消费，
 					// 搜索模式选择器之类的浮层会先关闭，最后才轮到这里的逻辑。
 					ui.Shortcut(0, ui.KeyEscape, inputPane.escape)
@@ -237,9 +290,16 @@ func (inputPane *InputPane) isWebSearchMode() bool {
 	return inputPane.pageState.Get().Kind == launcher.PageWeb
 }
 
-// placeholder 返回输入框的占位文本：网页模式提示按 Enter 搜索，其余页面
-// 使用普通的搜索提示。它是一个绑定，页面状态变化时随之更新。
+// placeholder 返回输入框的占位文本：工具模式显示当前工具的参数提示，网页
+// 模式提示按 Enter 搜索，其余页面使用普通的搜索提示。它是一个绑定，
+// 页面状态变化时随之更新。
 func (inputPane *InputPane) placeholder() string {
+	page := inputPane.pageState.Get()
+	if page.Kind == launcher.PageTools && page.Tool != "" {
+		if tool, ok := launcher.FindTool(page.Tool); ok {
+			return tool.Placeholder
+		}
+	}
 	if inputPane.isWebSearchMode() {
 		return locales.WebSearchPlaceholder()
 	}
@@ -249,6 +309,62 @@ func (inputPane *InputPane) placeholder() string {
 // showsBack 报告当前是否为显式搜索模式；显式模式在页面图标左侧显示返回箭头。
 func (inputPane *InputPane) showsBack() bool {
 	return inputPane.pageState.Get().IsExplicitMode()
+}
+
+// isActiveTool 报告当前是否已经进入某个具体小工具的参数输入模式。
+func (inputPane *InputPane) isActiveTool() bool {
+	page := inputPane.pageState.Get()
+	return page.Kind == launcher.PageTools && page.Tool != ""
+}
+
+// activeToolDef 返回当前具体工具的本地化定义；通常在 ui.Dynamic 绑定里
+// 调用，页面状态变化时随工具切换重建标签。
+func (inputPane *InputPane) activeToolDef() (launcher.ToolDef, bool) {
+	page := inputPane.pageState.Get()
+	if page.Kind != launcher.PageTools || page.Tool == "" {
+		return launcher.ToolDef{}, false
+	}
+	return launcher.FindTool(page.Tool)
+}
+
+// showsFilterButton 报告是否显示输入框右侧的过滤设置按钮。过滤条件只对
+// 主页、主页混合搜索和文件搜索生效；工具模式（包括输入 `>` 选择工具时）
+// 与其它显式模式不显示。
+func (inputPane *InputPane) showsFilterButton() bool {
+	page := inputPane.pageState.Get()
+	switch page.Kind {
+	case launcher.PageHome, launcher.PageHomeSearch, launcher.PageFiles:
+		return !launcher.IsToolQuery(inputPane.query.Get())
+	default:
+		return false
+	}
+}
+
+// filterCount 返回当前过滤条件数量，供徽标绑定使用。
+func (inputPane *InputPane) filterCount() int {
+	if inputPane.filters == nil {
+		return 0
+	}
+	return len(inputPane.filters.Get())
+}
+
+// filtersHighlighted 报告过滤按钮是否应使用强调色：面板展开或已配置条件。
+func (inputPane *InputPane) filtersHighlighted() bool {
+	open := inputPane.filtersOpen != nil && inputPane.filtersOpen.Get()
+	return open || inputPane.filterCount() > 0
+}
+
+// toggleFilterSettings 切换过滤设置面板的展开状态；收起时把焦点还给
+// 搜索输入框，展开时由面板里的输入框自动获得焦点。
+func (inputPane *InputPane) toggleFilterSettings() {
+	if inputPane.filtersOpen == nil {
+		return
+	}
+	opening := !inputPane.filtersOpen.Peek()
+	inputPane.filtersOpen.Set(opening)
+	if !opening {
+		inputPane.Focus()
+	}
 }
 
 // modeIcon 返回当前页面对应的图标，未知页面回退到放大镜。
@@ -356,13 +472,20 @@ func (inputPane *InputPane) parsesFilters() bool {
 	}
 }
 
-// handleChange 监听用户输入：以空格结束时，如果前一个词是合法的过滤
-// 条件，就把它从输入文本移到条件下标记里。未识别的词保持普通搜索。
+// handleChange 监听用户输入：首先识别 `>工具词 ` 形式，空格结束时进入
+// 对应工具的参数输入模式；随后在可过滤页面识别过滤语法，把合法词从输入
+// 文本移到标记里。未识别的词保持普通搜索。
 func (inputPane *InputPane) handleChange() {
-	if inputPane.parsing || inputPane.filters == nil || inputPane.input == nil || !inputPane.input.Valid() {
+	if inputPane.parsing || inputPane.input == nil || !inputPane.input.Valid() {
 		return
 	}
-	if inputPane.formOpen() || !inputPane.parsesFilters() || inputPane.input.Composing() {
+	if inputPane.formOpen() || inputPane.input.Composing() {
+		return
+	}
+	if inputPane.tryCommitTool() {
+		return
+	}
+	if inputPane.filters == nil || !inputPane.parsesFilters() {
 		return
 	}
 	start, end := inputPane.input.TextSelection()
@@ -391,6 +514,49 @@ func (inputPane *InputPane) handleChange() {
 		}
 	}
 	inputPane.filters.Set(append(slices.Clone(current), filter))
+}
+
+// tryCommitTool 识别以 `>` 开头的工具触发词：用户在 `>calc` 后输入空格
+// 时清空输入、过滤条件并进入对应工具的输入模式。只有主页、主页混合搜索
+// 和工具选择页响应；参数文本或未识别的工具词返回 false，按原逻辑处理。
+func (inputPane *InputPane) tryCommitTool() bool {
+	page := inputPane.pageState.Peek()
+	switch {
+	case page.Kind == launcher.PageHome || page.Kind == launcher.PageHomeSearch:
+	case page.Kind == launcher.PageTools && page.Tool == "":
+	default:
+		return false
+	}
+	start, end := inputPane.input.TextSelection()
+	if start != end || start <= 0 {
+		return false
+	}
+	runes := []rune(inputPane.query.Peek())
+	if start > len(runes) || runes[start-1] != ' ' {
+		return false
+	}
+	text := strings.TrimSpace(string(runes[:start]))
+	if !strings.HasPrefix(text, ">") {
+		return false
+	}
+	token := strings.TrimSpace(strings.TrimPrefix(text, ">"))
+	if token == "" || strings.IndexFunc(token, func(r rune) bool { return r == ' ' || r == '\t' }) >= 0 {
+		return false
+	}
+	tool, ok := launcher.FindTool(token)
+	if !ok {
+		return false
+	}
+	inputPane.parsing = true
+	inputPane.input.ReplaceText(0, math.MaxInt, "")
+	inputPane.parsing = false
+	inputPane.query.Set("")
+	inputPane.clearFilters()
+	if inputPane.filtersOpen != nil {
+		inputPane.filtersOpen.Set(false)
+	}
+	inputPane.pageState.Set(launcher.PageState{Kind: launcher.PageTools, Tool: tool.ID})
+	return true
 }
 
 // handleTextKey 在输入框为空时用 Backspace 删除最后一个过滤条件。

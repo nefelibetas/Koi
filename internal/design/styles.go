@@ -50,6 +50,80 @@ var (
 		style.Hover(style.BorderColor(style.Transparent)),
 		MotionFade,
 	)
+	// SearchToolChip 是工具模式下搜索栏左侧的具体工具标签。
+	SearchToolChip = style.Of(
+		style.Direction(style.Horizontal),
+		style.Align(style.Center),
+		style.Gap(SpaceXS),
+		style.Padding(SpaceXS, SpaceSM),
+		style.Radius(RadiusMedium),
+		style.Background(FieldSurface),
+		style.NoShrink(true),
+	)
+	// SearchToolChipIcon 是工具标签里的图标。
+	SearchToolChipIcon = style.Of(
+		style.Width(14),
+		style.Height(14),
+		style.TextColor(Accent),
+		style.NoShrink(true),
+	)
+	// SearchToolChipText 是工具标签里的工具名称。
+	SearchToolChipText = style.Of(
+		style.FontSize(FontCaption),
+		style.TextColor(Text),
+		style.NoWrap(true),
+	)
+	// SearchToolSeparator 是工具标签和参数输入框之间的竖线；上下留出间距，
+	// 避免竖线贴紧搜索栏上下边缘。
+	SearchToolSeparator = style.Of(
+		style.FontSize(FontTitle),
+		style.TextColor(TextMuted),
+		style.Padding(SpaceXS, SpaceXS),
+		style.NoShrink(true),
+	)
+	// SearchFilterButton 是搜索栏输入框右侧的过滤设置按钮。
+	SearchFilterButton = style.Of(
+		style.Direction(style.Horizontal),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Gap(SpaceXS),
+		style.Padding(SpaceXS, SpaceSM),
+		style.Radius(RadiusSmall),
+		style.NoShrink(true),
+		style.Hover(style.Background(SurfaceHover)),
+		style.Focused(style.Background(SurfaceHover)),
+		style.Cursor(style.CursorPointer),
+		MotionVisibility,
+	)
+	// SearchFilterButtonActive 是过滤设置展开或存在过滤条件时的按钮底色。
+	SearchFilterButtonActive = style.Of(
+		style.Background(RowSelected),
+	)
+	// SearchFilterButtonIcon 是过滤设置按钮里的漏斗图标。
+	SearchFilterButtonIcon = style.Of(
+		style.Width(16),
+		style.Height(16),
+		style.TextColor(TextMuted),
+	)
+	// SearchFilterBadge 是过滤按钮上的数量徽标。
+	SearchFilterBadge = style.Of(
+		style.Direction(style.Horizontal),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.MinWidth(16),
+		style.Height(16),
+		style.Padding(0, 4),
+		style.Radius(8),
+		style.Background(Accent),
+		style.NoShrink(true),
+	)
+	// SearchFilterBadgeText 是数量徽标里的数字文本。
+	SearchFilterBadgeText = style.Of(
+		style.FontSize(10),
+		style.FontWeight(style.Bold),
+		style.TextColor(style.Palette.AccentText),
+		style.NoWrap(true),
+	)
 
 	// SearchFilters 是搜索栏下方的过滤条件标记行。
 	SearchFilters = style.Of(
@@ -59,6 +133,103 @@ var (
 		style.Gap(SpaceXS),
 		style.Padding(0, SpaceMD, SpaceSM, SpaceMD),
 		style.NoShrink(true),
+	)
+	// FilterPanel 是内容区顶部展开的过滤设置面板。
+	FilterPanel = style.Of(
+		style.Direction(style.Vertical),
+		style.Width(style.Fill),
+		style.Gap(SpaceSM),
+		style.Padding(SpaceSM, SpaceMD),
+		style.Margin(0, 0, SpaceSM, 0),
+		style.Radius(RadiusMedium),
+		style.Background(FieldSurface),
+		style.BorderWidth(1),
+		style.BorderColor(Border),
+		style.NoShrink(true),
+	)
+	// FilterPanelHeader 是过滤设置面板的标题行。
+	FilterPanelHeader = style.Of(
+		style.Direction(style.Horizontal),
+		style.Width(style.Fill),
+		style.Align(style.Center),
+		style.Gap(SpaceSM),
+	)
+	// FilterPanelTitle 是过滤设置面板标题。
+	FilterPanelTitle = style.Of(
+		style.FontSize(FontBody),
+		style.TextColor(Text),
+		style.FontWeight(style.Bold),
+	)
+	// FilterPanelClose 是过滤设置面板右上角的关闭按钮。
+	FilterPanelClose = style.Of(
+		style.Direction(style.Horizontal),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Width(24),
+		style.Height(24),
+		style.Radius(RadiusSmall),
+		style.Cursor(style.CursorPointer),
+		style.Hover(style.Background(RowHover)),
+		MotionColors,
+	)
+	// FilterPanelCloseIcon 是关闭按钮里的图标。
+	FilterPanelCloseIcon = style.Of(
+		style.Width(12),
+		style.Height(12),
+		style.TextColor(TextMuted),
+	)
+	// FilterKinds 是过滤类型的单选标签行。
+	FilterKinds = style.Of(
+		style.Direction(style.Horizontal),
+		style.Width(style.Fill),
+		style.Align(style.Center),
+		style.Gap(SpaceXS),
+	)
+	// FilterKind 是一个过滤类型选项。
+	FilterKind = style.Of(
+		style.Padding(SpaceXS, SpaceMD),
+		style.Radius(RadiusSmall),
+		style.FontSize(FontCaption),
+		style.TextColor(TextMuted),
+		style.Hover(style.Background(RowHover)),
+		style.Cursor(style.CursorPointer),
+		MotionColors,
+	)
+	// FilterKindActive 是当前选中的过滤类型选项。
+	FilterKindActive = style.Of(
+		style.Background(RowSelected),
+		style.TextColor(Accent),
+		style.FontWeight(style.Bold),
+	)
+	// FilterPanelRow 是过滤值输入与添加按钮所在的行。
+	FilterPanelRow = style.Of(
+		style.Direction(style.Horizontal),
+		style.Width(style.Fill),
+		style.Align(style.Center),
+		style.Gap(SpaceSM),
+	)
+	// FilterPanelInput 是过滤设置面板里的值输入框。
+	FilterPanelInput = style.Of(
+		style.Grow(1),
+		style.MinWidth(0),
+		style.MinHeight(34),
+		style.Padding(SpaceXS, SpaceSM),
+		style.FontSize(FontBody),
+		style.Background(Background),
+		style.BorderWidth(1),
+		style.BorderColor(Border),
+		style.Radius(RadiusSmall),
+		MotionColors,
+	)
+	// FilterPanelHint 是当前过滤类型的语法示例说明。
+	FilterPanelHint = style.Of(
+		style.FontSize(FontCaption),
+		style.TextColor(TextMuted),
+	)
+	// FilterPanelError 是过滤条件解析失败时的提示。
+	FilterPanelError = style.Of(
+		style.FontSize(FontCaption),
+		style.TextColor(Danger),
 	)
 	// SearchFilterChip 是一个过滤条件标记：转化后的文案加移除按钮。
 	SearchFilterChip = style.Of(

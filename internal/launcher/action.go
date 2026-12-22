@@ -74,6 +74,8 @@ func modeName(mode PageKind) string {
 		return locales.ModeWeb()
 	case PageClipboard:
 		return locales.ModeClipboard()
+	case PageTools:
+		return locales.ModeTools()
 	default:
 		return string(mode)
 	}

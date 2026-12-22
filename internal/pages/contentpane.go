@@ -23,6 +23,7 @@ type ContentPaneOptions struct {
 	Query            *ui.Signal[string]
 	PageState        *ui.Signal[launcher.PageState]
 	Filters          *ui.Signal[[]files.Filter]
+	FiltersOpen      *ui.Signal[bool]
 	HomeLayout       *ui.Signal[launcher.HomeLayout]
 	SearchEngine     *ui.Signal[string]
 	Engines          *ui.Signal[[]launcher.SearchEngine]
@@ -60,6 +61,8 @@ type ContentPane struct {
 	query          *ui.Signal[string]
 	pageState      *ui.Signal[launcher.PageState]
 	filters        *ui.Signal[[]files.Filter]
+	filtersOpen    *ui.Signal[bool]
+	filterPanel    *FilterSettings
 	homeLayout     *ui.Signal[launcher.HomeLayout]
 	searchEngine   *ui.Signal[string]
 	engines        *ui.Signal[[]launcher.SearchEngine]
@@ -111,6 +114,8 @@ func NewContentPane(opts ContentPaneOptions) *ContentPane {
 		query:              opts.Query,
 		pageState:          opts.PageState,
 		filters:            opts.Filters,
+		filtersOpen:        opts.FiltersOpen,
+		filterPanel:        NewFilterSettings(opts.Filters, opts.FiltersOpen, opts.Refocus),
 		homeLayout:         opts.HomeLayout,
 		searchEngine:       opts.SearchEngine,
 		engines:            opts.Engines,
@@ -150,13 +155,19 @@ func NewContentPane(opts ContentPaneOptions) *ContentPane {
 func (contentPane *ContentPane) View() ui.Element {
 	ui.Shortcut(0, ui.KeyDown, contentPane.navigateDown)
 	ui.Shortcut(0, ui.KeyUp, contentPane.navigateUp)
-	// 当前页面变化时同步列表行高：文件结果行带路径，需要更高的行高；
-	// 主页混合搜索切到文件类别时也使用文件行高。
+	// 当前页面或工具查询变化时同步列表行高：文件结果行带路径，需要更高
+	// 的行高；主页混合搜索切到文件类别或工具选择列表时也使用文件行高。
+	type rowHeightState struct {
+		page  launcher.PageState
+		query string
+	}
 	ui.Watch(
-		func() launcher.PageState { return contentPane.pageState.Get() },
-		func(page, _ launcher.PageState) {
+		func() rowHeightState {
+			return rowHeightState{page: contentPane.pageState.Get(), query: contentPane.query.Get()}
+		},
+		func(state, _ rowHeightState) {
 			if contentPane.list != nil && contentPane.list.Valid() {
-				contentPane.list.RowHeight(contentPane.dataRowHeight(page))
+				contentPane.list.RowHeight(contentPane.dataRowHeight(state.page))
 			}
 		},
 	)
@@ -216,6 +227,9 @@ func (contentPane *ContentPane) View() ui.Element {
 	contentPane.watchFilePreview()
 	contentPane.deleteConfirmDialog()
 	return ui.Column().Style(design.Content).Children(func() {
+		ui.Show(contentPane.filterSettingsShown, func() {
+			contentPane.filterPanel.View()
+		})
 		ui.Show(contentPane.isClipboardMode, func() {
 			contentPane.clipboardView()
 		}, func() {
@@ -267,18 +281,20 @@ func (contentPane *ContentPane) emptyStateView() {
 
 // mixedTabs 是主页混合搜索结果顶部的类别切换条，同时注册 Tab 与
 // Shift+Tab 在应用、文件、窗口三个来源之间正向/反向循环。只在混合
-// 结果视图挂载期间生效。
+// 结果视图挂载期间生效；输入 `>` 进入工具选择时不显示类别切换条。
 func (contentPane *ContentPane) mixedTabs() {
-	ui.Row().Style(design.MixedTabs).Children(func() {
-		ui.Shortcut(0, ui.KeyTab, contentPane.nextMixedSection)
-		ui.Shortcut(ui.Shift, ui.KeyTab, contentPane.previousMixedSection)
-		// 存在文件过滤条件时只显示文件结果，应用与窗口标签都不出现。
-		ui.Show(func() bool { return !contentPane.hasFilters() }, func() {
-			contentPane.mixedTab(launcher.SectionApps, icons.Apps, locales.MixedApps(), contentPane.mixedApps)
-		})
-		contentPane.mixedTab(launcher.SectionFiles, icons.Files, locales.MixedFiles(), contentPane.mixedFiles)
-		ui.Show(func() bool { return !contentPane.hasFilters() }, func() {
-			contentPane.mixedTab(launcher.SectionWindows, icons.Window, locales.MixedWindows(), contentPane.mixedWindows)
+	ui.Show(contentPane.mixedTabsShown, func() {
+		ui.Row().Style(design.MixedTabs).Children(func() {
+			ui.Shortcut(0, ui.KeyTab, contentPane.nextMixedSection)
+			ui.Shortcut(ui.Shift, ui.KeyTab, contentPane.previousMixedSection)
+			// 存在文件过滤条件时只显示文件结果，应用与窗口标签都不出现。
+			ui.Show(func() bool { return !contentPane.hasFilters() }, func() {
+				contentPane.mixedTab(launcher.SectionApps, icons.Apps, locales.MixedApps(), contentPane.mixedApps)
+			})
+			contentPane.mixedTab(launcher.SectionFiles, icons.Files, locales.MixedFiles(), contentPane.mixedFiles)
+			ui.Show(func() bool { return !contentPane.hasFilters() }, func() {
+				contentPane.mixedTab(launcher.SectionWindows, icons.Window, locales.MixedWindows(), contentPane.mixedWindows)
+			})
 		})
 	})
 }
@@ -328,7 +344,7 @@ func (contentPane *ContentPane) previousMixedSection() {
 
 func (contentPane *ContentPane) cycleMixedSection(delta int) {
 	page := contentPane.pageState.Peek()
-	if page.Kind != launcher.PageHomeSearch || contentPane.hasFiltersPeek() {
+	if page.Kind != launcher.PageHomeSearch || contentPane.hasFiltersPeek() || contentPane.toolSearchPeek() {
 		return
 	}
 	index := slices.Index(mixedSections, page.Section)
@@ -343,7 +359,7 @@ func (contentPane *ContentPane) cycleMixedSection(delta int) {
 // 保证鼠标点标签不会让输入框失焦。
 func (contentPane *ContentPane) chooseMixedSection(section launcher.SearchSection) {
 	page := contentPane.pageState.Peek()
-	if page.Kind != launcher.PageHomeSearch || page.Section == section {
+	if page.Kind != launcher.PageHomeSearch || page.Section == section || contentPane.toolSearchPeek() {
 		return
 	}
 	if section != launcher.SectionFiles && contentPane.hasFiltersPeek() {
@@ -517,13 +533,59 @@ func (contentPane *ContentPane) newList(row func(launcher.ContentItem, ui.ListRo
 	return list
 }
 
+// filterSettingsShown 报告内容区顶部是否显示过滤设置面板。面板只在可
+// 使用文件过滤条件的页面出现，且添加表单打开时让位。
+func (contentPane *ContentPane) filterSettingsShown() bool {
+	if contentPane.filtersOpen == nil || !contentPane.filtersOpen.Get() {
+		return false
+	}
+	if contentPane.addingShown() || contentPane.bookmarkFormShown() || contentPane.toolSearchShown() {
+		return false
+	}
+	switch contentPane.pageState.Get().Kind {
+	case launcher.PageHome, launcher.PageHomeSearch, launcher.PageFiles:
+		return true
+	default:
+		return false
+	}
+}
+
+// mixedTabsShown 报告是否显示混合搜索的类别切换条；工具查询时不显示。
+func (contentPane *ContentPane) mixedTabsShown() bool {
+	return !contentPane.toolSearchShown()
+}
+
+// toolSearchShown 是工具查询（`>` 开头）的绑定版本。
+func (contentPane *ContentPane) toolSearchShown() bool {
+	return launcher.IsToolQuery(contentPane.query.Get())
+}
+
+// toolSearchPeek 是工具查询的 Peek 版本，供事件处理器使用。
+func (contentPane *ContentPane) toolSearchPeek() bool {
+	return launcher.IsToolQuery(contentPane.query.Peek())
+}
+
 // dataRowHeight 返回当前页面列表使用的固定行高。应用、动作和剪贴板行
 // 只有一行文本；文件与窗口结果额外显示路径/进程名，需要更高的固定行高。
+// 主页混合搜索下的工具选择项带说明文本，同样使用文件行高；进入具体
+// 工具后结果只有一行，使用普通行高。
 func (contentPane *ContentPane) dataRowHeight(page launcher.PageState) float32 {
-	if page.Kind == launcher.PageFiles ||
-		page.Kind == launcher.PageWindows ||
-		(page.Kind == launcher.PageHomeSearch &&
-			(page.Section == launcher.SectionFiles || page.Section == launcher.SectionWindows)) {
+	if page.Kind == launcher.PageFiles || page.Kind == launcher.PageWindows {
+		return design.RowFileHeight
+	}
+	if page.Kind == launcher.PageHomeSearch {
+		if contentPane.toolSearchPeek() {
+			return design.RowFileHeight
+		}
+		if page.Section == launcher.SectionFiles || page.Section == launcher.SectionWindows {
+			return design.RowFileHeight
+		}
+		return design.RowMinHeight
+	}
+	if page.Kind == launcher.PageTools {
+		if page.Tool != "" {
+			return design.RowMinHeight
+		}
 		return design.RowFileHeight
 	}
 	return design.RowMinHeight
@@ -694,7 +756,7 @@ func (contentPane *ContentPane) visibleItems() []launcher.ContentItem {
 			}
 			return contentPane.mixedApps.Get()
 		}
-	case launcher.PageApps, launcher.PageWindows, launcher.PageClipboard:
+	case launcher.PageApps, launcher.PageWindows, launcher.PageClipboard, launcher.PageTools:
 		return contentPane.results.Get()
 	case launcher.PageFiles:
 		if contentPane.query.Get() != "" || contentPane.hasFilters() {
@@ -777,6 +839,14 @@ func (contentPane *ContentPane) emptyIcon() (ui.ImageSource, style.Color) {
 		return engine.Icon, engine.IconColor
 	}
 	page := contentPane.pageState.Get()
+	if page.Kind == launcher.PageTools {
+		if page.Tool != "" {
+			if tool, ok := launcher.FindTool(page.Tool); ok {
+				return tool.Icon, style.Color{}
+			}
+		}
+		return icons.Tools, style.Color{}
+	}
 	if contentPane.query.Get() == "" {
 		return launcher.ModeIcon(page.Kind), style.Color{}
 	}
@@ -799,6 +869,16 @@ func (contentPane *ContentPane) emptyText() string {
 		engine := launcher.FindSearchEngine(contentPane.engines.Get(), contentPane.searchEngine.Get())
 		return locales.WebSearchHint(engine.Name)
 	case page.Kind == launcher.PageHomeSearch:
+		return locales.NoResults()
+	case page.Kind == launcher.PageTools:
+		if page.Tool != "" {
+			if strings.TrimSpace(contentPane.query.Get()) == "" {
+				if hint := launcher.ToolHint(page.Tool); hint != "" {
+					return hint
+				}
+			}
+			return locales.ToolNoResult()
+		}
 		return locales.NoResults()
 	case contentPane.query.Get() == "":
 		if contentPane.isClipboardMode() {

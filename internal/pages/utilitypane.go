@@ -55,7 +55,8 @@ func (pane *UtilityPane) View() ui.Element {
 		ui.Row().Style(design.UtilityHints).Children(func() {
 			ui.Dynamic(func() {
 				label, admin := pane.hints()
-				if pane.contentPane != nil && pane.contentPane.isHomeSearch() && !pane.contentPane.hasFiltersPeek() {
+				if pane.contentPane != nil && pane.contentPane.isHomeSearch() &&
+					!pane.contentPane.hasFiltersPeek() && !pane.contentPane.toolSearchPeek() {
 					utilityHint("Tab", locales.SwitchMixedResults())
 				}
 				utilityHint("Enter", label)
@@ -97,6 +98,8 @@ func (pane *UtilityPane) hints() (label string, admin bool) {
 			return locales.ContextCopy(), false
 		case strings.HasPrefix(id, "window:"):
 			return locales.WindowSwitch(), false
+		case strings.HasPrefix(id, "toolpick:"):
+			return locales.Open(), false
 		case strings.HasPrefix(id, "tool:"):
 			return locales.ContextCopy(), false
 		case strings.HasPrefix(id, "bookmark:"):

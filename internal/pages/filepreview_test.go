@@ -234,7 +234,7 @@ func TestPaneFileResultWithToolHidesPreviewSplit(t *testing.T) {
 	h := newPaneHarness(t, launcher.HomeLayoutList)
 	tt := h.tt
 	path := writePreviewFile(t, "note.txt", []byte("preview body"))
-	tool := launcher.ContentItem{Id: "tool:0", Name: "14", CopyText: "14", Size: -1}
+	tool := launcher.ContentItem{Id: "tool:calc:0", Name: "14", CopyText: "14", Size: -1}
 	file := launcher.ContentItem{Id: launcher.FileId(path), Name: "note.txt", Path: path, Size: int64(len("preview body"))}
 	h.query.Set("=1+1")
 	h.results.Set([]launcher.ContentItem{tool, file})

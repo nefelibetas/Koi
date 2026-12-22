@@ -135,6 +135,21 @@ func TestWatchPageTransitionsWithFilters(t *testing.T) {
 	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionFiles {
 		t.Fatalf("cleared query with filters gave %+v", got)
 	}
+	// `>` 工具查询优先展示应用分组里的工具列表，即使已有文件过滤条件。
+	query.Set(">calc")
+	tt.Frame()
+	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionApps {
+		t.Fatalf("tool query with filters gave %+v", got)
+	}
+	l.selectMixedSection(launcher.SectionFiles)
+	if got := page.Peek(); got.Section != launcher.SectionApps {
+		t.Fatalf("selectMixedSection switched during tool query: %+v", got)
+	}
+	query.Set("")
+	tt.Frame()
+	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionFiles {
+		t.Fatalf("after leaving tool query with filters gave %+v", got)
+	}
 	// 条件清空且没有关键词后回到主页根页面。
 	filters.Set(nil)
 	tt.Frame()
@@ -366,13 +381,14 @@ func TestFetchSiteIconReturnsOriginalBytes(t *testing.T) {
 	}
 }
 
-func TestWatchResultsPrependsTools(t *testing.T) {
+func TestWatchResultsToolMode(t *testing.T) {
 	isolateConfigDir(t)
 	query := ui.NewSignal("")
 	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageApps})
 	results := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
 	mixedApps := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
 	mixedFiles := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
+	mixedWindows := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
 	filters := ui.NewSignalFunc([]files.Filter(nil), filtersEqual)
 	fileLimit := ui.NewSignal(files.PageSize)
 	fileHasMore := ui.NewSignal(false)
@@ -383,6 +399,7 @@ func TestWatchResultsPrependsTools(t *testing.T) {
 		Results:          results,
 		MixedApps:        mixedApps,
 		MixedFiles:       mixedFiles,
+		MixedWindows:     mixedWindows,
 		Filters:          filters,
 		fileLimit:        fileLimit,
 		fileHasMore:      fileHasMore,
@@ -397,54 +414,80 @@ func TestWatchResultsPrependsTools(t *testing.T) {
 	defer tt.Close()
 	tt.Frame()
 
+	// 普通搜索不再注入旧前缀工具结果。
 	query.Set("=2*(3+4)")
-	tt.Frame()
-	got := results.Peek()
-	if len(got) != 1 || got[0].Id != "tool:0" || got[0].Name != "14" || got[0].CopyText != "14" {
-		t.Fatalf("apps page tool results = %+v", got)
-	}
-
-	// 解析失败回退普通搜索，不产生工具条目。
-	query.Set("=report.pdf")
 	tt.Frame()
 	if got := results.Peek(); len(got) != 0 {
-		t.Fatalf("fallback results = %+v", got)
+		t.Fatalf("apps page prefix results = %+v", got)
 	}
 
-	// 主页混合搜索：工具结果插入应用分组顶部。
+	// 主页混合搜索以 `>` 开头时显示工具选择列表，不搜索应用、文件与窗口。
 	page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionApps})
-	query.Set("ts")
+	query.Set(">")
 	tt.Frame()
-	if got := mixedApps.Peek(); len(got) != 2 || got[0].Id != "tool:0" || got[1].Id != "tool:1" {
-		t.Fatalf("mixed apps tools = %+v", got)
+	if got := mixedApps.Peek(); len(got) != 5 || got[0].Id != launcher.ToolPickId(launcher.ToolCalc) || got[0].Path == "" {
+		t.Fatalf("tool choices = %+v", got)
 	}
-	if got := mixedFiles.Peek(); len(got) != 2 || got[0].Id != "tool:0" || got[1].Id != "tool:1" {
-		t.Fatalf("mixed files tools = %+v", got)
+	if len(mixedFiles.Peek()) != 0 || len(mixedWindows.Peek()) != 0 {
+		t.Fatalf("tool query leaked other groups: files=%+v windows=%+v", mixedFiles.Peek(), mixedWindows.Peek())
+	}
+	query.Set("> b64")
+	tt.Frame()
+	if got := mixedApps.Peek(); len(got) != 1 || got[0].Id != launcher.ToolPickId(launcher.ToolBase64) {
+		t.Fatalf("filtered tool choices = %+v", got)
 	}
 
-	// 文件模式（含过滤条件）下小工具结果仍排在文件结果最前面。
-	filter, ok := files.ParseFilterToken("ext:pdf")
-	if !ok {
-		t.Fatal("ext:pdf should parse")
-	}
-	filters.Set([]files.Filter{filter})
-	page.Set(launcher.PageState{Kind: launcher.PageFiles})
-	query.Set("=2*(3+4)")
+	// 工具选择页：空查询列出全部工具，输入文字筛选工具。
+	query.Set("")
+	page.Set(launcher.PageState{Kind: launcher.PageTools})
 	tt.Frame()
-	if got := results.Peek(); len(got) != 1 || got[0].Id != "tool:0" || got[0].CopyText != "14" {
-		t.Fatalf("filtered file tool results = %+v", got)
+	if got := results.Peek(); len(got) != 5 || got[0].Id != launcher.ToolPickId(launcher.ToolCalc) {
+		t.Fatalf("tools page = %+v", got)
 	}
-	filters.Set(nil)
+	query.Set("uuid")
 	tt.Frame()
-	if got := results.Peek(); len(got) != 1 || got[0].Id != "tool:0" || got[0].CopyText != "14" {
-		t.Fatalf("unfiltered file tool results = %+v", got)
+	if got := results.Peek(); len(got) != 1 || got[0].Id != launcher.ToolPickId(launcher.ToolUUID) {
+		t.Fatalf("tools page filter = %+v", got)
 	}
 
-	// 显式窗口模式下工具结果同样排在最前面。
-	page.Set(launcher.PageState{Kind: launcher.PageWindows})
+	// 进入具体工具后，输入作为参数生成结果；非法输入返回空。
+	query.Set("2*(3+4)")
+	page.Set(launcher.PageState{Kind: launcher.PageTools, Tool: launcher.ToolCalc})
 	tt.Frame()
-	if got := results.Peek(); len(got) == 0 || got[0].Id != "tool:0" || got[0].CopyText != "14" {
-		t.Fatalf("window mode tool results = %+v", got)
+	got := results.Peek()
+	if len(got) != 1 || got[0].Id != "tool:calc:0" || got[0].Name != "14" || got[0].CopyText != "14" {
+		t.Fatalf("calc tool results = %+v", got)
+	}
+	query.Set("2+")
+	tt.Frame()
+	if got := results.Peek(); len(got) != 0 {
+		t.Fatalf("invalid calc results = %+v", got)
+	}
+	page.Set(launcher.PageState{Kind: launcher.PageTools, Tool: launcher.ToolTimestamp})
+	query.Set("")
+	tt.Frame()
+	if got := results.Peek(); len(got) != 2 || got[0].Id != "tool:ts:0" || got[1].Id != "tool:ts:1" {
+		t.Fatalf("timestamp tool results = %+v", got)
+	}
+}
+
+func TestActivateToolChoiceEntersToolMode(t *testing.T) {
+	query := ui.NewSignal(">calc ")
+	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionApps})
+	filters := ui.NewSignalFunc([]files.Filter(nil), filtersEqual)
+	filtersOpen := ui.NewSignal(true)
+	l := &Launcher{
+		Query:       query,
+		PageState:   page,
+		Filters:     filters,
+		FiltersOpen: filtersOpen,
+	}
+	l.activateItem(launcher.ContentItem{Id: launcher.ToolPickId(launcher.ToolCalc)})
+	if got := page.Peek(); got.Kind != launcher.PageTools || got.Tool != launcher.ToolCalc {
+		t.Fatalf("page after tool choice = %+v", got)
+	}
+	if query.Peek() != "" || len(filters.Peek()) != 0 || filtersOpen.Peek() {
+		t.Fatalf("state after tool choice: query=%q filters=%+v open=%v", query.Peek(), filters.Peek(), filtersOpen.Peek())
 	}
 }
 

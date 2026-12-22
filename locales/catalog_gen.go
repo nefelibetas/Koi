@@ -516,6 +516,18 @@ func (msgs Messages) ModeClipboard() string {
 	return Catalog.Format(msgs.locale, "modeClipboard", nil)
 }
 
+// ModeTools says "小工具"
+// in the language the app shows.
+func ModeTools() string {
+	return i18n.Say(func(l string) string { return In(l).ModeTools() })
+}
+
+// ModeTools says "小工具"
+// in the language of msgs.
+func (msgs Messages) ModeTools() string {
+	return Catalog.Format(msgs.locale, "modeTools", nil)
+}
+
 // AddBookmark says "添加书签"
 // in the language the app shows.
 //
@@ -2000,6 +2012,198 @@ func (msgs Messages) ToolCopied() string {
 	return Catalog.Format(msgs.locale, "toolCopied", nil)
 }
 
+// ToolCalcName says "计算器"
+// in the language the app shows.
+func ToolCalcName() string {
+	return i18n.Say(func(l string) string { return In(l).ToolCalcName() })
+}
+
+// ToolCalcName says "计算器"
+// in the language of msgs.
+func (msgs Messages) ToolCalcName() string {
+	return Catalog.Format(msgs.locale, "toolCalcName", nil)
+}
+
+// ToolCalcDescription says "数学表达式，如 2*(3+4)"
+// in the language the app shows.
+func ToolCalcDescription() string {
+	return i18n.Say(func(l string) string { return In(l).ToolCalcDescription() })
+}
+
+// ToolCalcDescription says "数学表达式，如 2*(3+4)"
+// in the language of msgs.
+func (msgs Messages) ToolCalcDescription() string {
+	return Catalog.Format(msgs.locale, "toolCalcDescription", nil)
+}
+
+// ToolCalcPlaceholder says "输入表达式，按 Enter 复制结果"
+// in the language the app shows.
+func ToolCalcPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).ToolCalcPlaceholder() })
+}
+
+// ToolCalcPlaceholder says "输入表达式，按 Enter 复制结果"
+// in the language of msgs.
+func (msgs Messages) ToolCalcPlaceholder() string {
+	return Catalog.Format(msgs.locale, "toolCalcPlaceholder", nil)
+}
+
+// ToolTimestampName says "时间戳"
+// in the language the app shows.
+func ToolTimestampName() string {
+	return i18n.Say(func(l string) string { return In(l).ToolTimestampName() })
+}
+
+// ToolTimestampName says "时间戳"
+// in the language of msgs.
+func (msgs Messages) ToolTimestampName() string {
+	return Catalog.Format(msgs.locale, "toolTimestampName", nil)
+}
+
+// ToolTimestampDescription says "Unix 时间戳与日期时间互转"
+// in the language the app shows.
+func ToolTimestampDescription() string {
+	return i18n.Say(func(l string) string { return In(l).ToolTimestampDescription() })
+}
+
+// ToolTimestampDescription says "Unix 时间戳与日期时间互转"
+// in the language of msgs.
+func (msgs Messages) ToolTimestampDescription() string {
+	return Catalog.Format(msgs.locale, "toolTimestampDescription", nil)
+}
+
+// ToolTimestampPlaceholder says "输入时间戳或日期时间，留空显示当前时间"
+// in the language the app shows.
+func ToolTimestampPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).ToolTimestampPlaceholder() })
+}
+
+// ToolTimestampPlaceholder says "输入时间戳或日期时间，留空显示当前时间"
+// in the language of msgs.
+func (msgs Messages) ToolTimestampPlaceholder() string {
+	return Catalog.Format(msgs.locale, "toolTimestampPlaceholder", nil)
+}
+
+// ToolBase64Name says "Base64"
+// in the language the app shows.
+func ToolBase64Name() string {
+	return i18n.Say(func(l string) string { return In(l).ToolBase64Name() })
+}
+
+// ToolBase64Name says "Base64"
+// in the language of msgs.
+func (msgs Messages) ToolBase64Name() string {
+	return Catalog.Format(msgs.locale, "toolBase64Name", nil)
+}
+
+// ToolBase64Description says "文本编码，或输入 -d 解码"
+// in the language the app shows.
+func ToolBase64Description() string {
+	return i18n.Say(func(l string) string { return In(l).ToolBase64Description() })
+}
+
+// ToolBase64Description says "文本编码，或输入 -d 解码"
+// in the language of msgs.
+func (msgs Messages) ToolBase64Description() string {
+	return Catalog.Format(msgs.locale, "toolBase64Description", nil)
+}
+
+// ToolBase64Placeholder says "输入文本编码，或 -d 解码"
+// in the language the app shows.
+func ToolBase64Placeholder() string {
+	return i18n.Say(func(l string) string { return In(l).ToolBase64Placeholder() })
+}
+
+// ToolBase64Placeholder says "输入文本编码，或 -d 解码"
+// in the language of msgs.
+func (msgs Messages) ToolBase64Placeholder() string {
+	return Catalog.Format(msgs.locale, "toolBase64Placeholder", nil)
+}
+
+// ToolUUIDName says "UUID"
+// in the language the app shows.
+func ToolUUIDName() string {
+	return i18n.Say(func(l string) string { return In(l).ToolUUIDName() })
+}
+
+// ToolUUIDName says "UUID"
+// in the language of msgs.
+func (msgs Messages) ToolUUIDName() string {
+	return Catalog.Format(msgs.locale, "toolUUIDName", nil)
+}
+
+// ToolUUIDDescription says "生成随机 UUID v4"
+// in the language the app shows.
+func ToolUUIDDescription() string {
+	return i18n.Say(func(l string) string { return In(l).ToolUUIDDescription() })
+}
+
+// ToolUUIDDescription says "生成随机 UUID v4"
+// in the language of msgs.
+func (msgs Messages) ToolUUIDDescription() string {
+	return Catalog.Format(msgs.locale, "toolUUIDDescription", nil)
+}
+
+// ToolUUIDPlaceholder says "按 Enter 复制新生成的 UUID"
+// in the language the app shows.
+func ToolUUIDPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).ToolUUIDPlaceholder() })
+}
+
+// ToolUUIDPlaceholder says "按 Enter 复制新生成的 UUID"
+// in the language of msgs.
+func (msgs Messages) ToolUUIDPlaceholder() string {
+	return Catalog.Format(msgs.locale, "toolUUIDPlaceholder", nil)
+}
+
+// ToolHashName says "哈希"
+// in the language the app shows.
+func ToolHashName() string {
+	return i18n.Say(func(l string) string { return In(l).ToolHashName() })
+}
+
+// ToolHashName says "哈希"
+// in the language of msgs.
+func (msgs Messages) ToolHashName() string {
+	return Catalog.Format(msgs.locale, "toolHashName", nil)
+}
+
+// ToolHashDescription says "SHA-256，可加 md5/sha1/sha256 前缀"
+// in the language the app shows.
+func ToolHashDescription() string {
+	return i18n.Say(func(l string) string { return In(l).ToolHashDescription() })
+}
+
+// ToolHashDescription says "SHA-256，可加 md5/sha1/sha256 前缀"
+// in the language of msgs.
+func (msgs Messages) ToolHashDescription() string {
+	return Catalog.Format(msgs.locale, "toolHashDescription", nil)
+}
+
+// ToolHashPlaceholder says "输入文本，可先写 md5/sha1/sha256"
+// in the language the app shows.
+func ToolHashPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).ToolHashPlaceholder() })
+}
+
+// ToolHashPlaceholder says "输入文本，可先写 md5/sha1/sha256"
+// in the language of msgs.
+func (msgs Messages) ToolHashPlaceholder() string {
+	return Catalog.Format(msgs.locale, "toolHashPlaceholder", nil)
+}
+
+// ToolNoResult says "无法解析输入"
+// in the language the app shows.
+func ToolNoResult() string {
+	return i18n.Say(func(l string) string { return In(l).ToolNoResult() })
+}
+
+// ToolNoResult says "无法解析输入"
+// in the language of msgs.
+func (msgs Messages) ToolNoResult() string {
+	return Catalog.Format(msgs.locale, "toolNoResult", nil)
+}
+
 // SearchFilterType says "类型"
 // in the language the app shows.
 func SearchFilterType() string {
@@ -2154,6 +2358,222 @@ func SearchFilterRemove() string {
 // in the language of msgs.
 func (msgs Messages) SearchFilterRemove() string {
 	return Catalog.Format(msgs.locale, "searchFilterRemove", nil)
+}
+
+// SearchFilterKind says "种类"
+// in the language the app shows.
+func SearchFilterKind() string {
+	return i18n.Say(func(l string) string { return In(l).SearchFilterKind() })
+}
+
+// SearchFilterKind says "种类"
+// in the language of msgs.
+func (msgs Messages) SearchFilterKind() string {
+	return Catalog.Format(msgs.locale, "searchFilterKind", nil)
+}
+
+// FilterSettings says "过滤设置"
+// in the language the app shows.
+func FilterSettings() string {
+	return i18n.Say(func(l string) string { return In(l).FilterSettings() })
+}
+
+// FilterSettings says "过滤设置"
+// in the language of msgs.
+func (msgs Messages) FilterSettings() string {
+	return Catalog.Format(msgs.locale, "filterSettings", nil)
+}
+
+// FilterClearAll says "清空条件"
+// in the language the app shows.
+func FilterClearAll() string {
+	return i18n.Say(func(l string) string { return In(l).FilterClearAll() })
+}
+
+// FilterClearAll says "清空条件"
+// in the language of msgs.
+func (msgs Messages) FilterClearAll() string {
+	return Catalog.Format(msgs.locale, "filterClearAll", nil)
+}
+
+// FilterClose says "关闭过滤设置"
+// in the language the app shows.
+func FilterClose() string {
+	return i18n.Say(func(l string) string { return In(l).FilterClose() })
+}
+
+// FilterClose says "关闭过滤设置"
+// in the language of msgs.
+func (msgs Messages) FilterClose() string {
+	return Catalog.Format(msgs.locale, "filterClose", nil)
+}
+
+// FilterValueLabel says "过滤值"
+// in the language the app shows.
+func FilterValueLabel() string {
+	return i18n.Say(func(l string) string { return In(l).FilterValueLabel() })
+}
+
+// FilterValueLabel says "过滤值"
+// in the language of msgs.
+func (msgs Messages) FilterValueLabel() string {
+	return Catalog.Format(msgs.locale, "filterValueLabel", nil)
+}
+
+// FilterInvalid says "无法识别的过滤条件，请检查格式"
+// in the language the app shows.
+func FilterInvalid() string {
+	return i18n.Say(func(l string) string { return In(l).FilterInvalid() })
+}
+
+// FilterInvalid says "无法识别的过滤条件，请检查格式"
+// in the language of msgs.
+func (msgs Messages) FilterInvalid() string {
+	return Catalog.Format(msgs.locale, "filterInvalid", nil)
+}
+
+// FilterExtHint says "按扩展名过滤，例如 ext:pdf,docx"
+// in the language the app shows.
+func FilterExtHint() string {
+	return i18n.Say(func(l string) string { return In(l).FilterExtHint() })
+}
+
+// FilterExtHint says "按扩展名过滤，例如 ext:pdf,docx"
+// in the language of msgs.
+func (msgs Messages) FilterExtHint() string {
+	return Catalog.Format(msgs.locale, "filterExtHint", nil)
+}
+
+// FilterExtPlaceholder says "pdf,docx"
+// in the language the app shows.
+func FilterExtPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).FilterExtPlaceholder() })
+}
+
+// FilterExtPlaceholder says "pdf,docx"
+// in the language of msgs.
+func (msgs Messages) FilterExtPlaceholder() string {
+	return Catalog.Format(msgs.locale, "filterExtPlaceholder", nil)
+}
+
+// FilterInHint says "按目录过滤，例如 in:downloads 或 in:D:\\work"
+// in the language the app shows.
+func FilterInHint() string {
+	return i18n.Say(func(l string) string { return In(l).FilterInHint() })
+}
+
+// FilterInHint says "按目录过滤，例如 in:downloads 或 in:D:\\work"
+// in the language of msgs.
+func (msgs Messages) FilterInHint() string {
+	return Catalog.Format(msgs.locale, "filterInHint", nil)
+}
+
+// FilterInPlaceholder says "downloads 或 D:\\work"
+// in the language the app shows.
+func FilterInPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).FilterInPlaceholder() })
+}
+
+// FilterInPlaceholder says "downloads 或 D:\\work"
+// in the language of msgs.
+func (msgs Messages) FilterInPlaceholder() string {
+	return Catalog.Format(msgs.locale, "filterInPlaceholder", nil)
+}
+
+// FilterSizeHint says "按大小过滤，例如 size:>100mb 或 size:1kb..10mb"
+// in the language the app shows.
+func FilterSizeHint() string {
+	return i18n.Say(func(l string) string { return In(l).FilterSizeHint() })
+}
+
+// FilterSizeHint says "按大小过滤，例如 size:>100mb 或 size:1kb..10mb"
+// in the language of msgs.
+func (msgs Messages) FilterSizeHint() string {
+	return Catalog.Format(msgs.locale, "filterSizeHint", nil)
+}
+
+// FilterSizePlaceholder says ">100mb 或 1kb..10mb"
+// in the language the app shows.
+func FilterSizePlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).FilterSizePlaceholder() })
+}
+
+// FilterSizePlaceholder says ">100mb 或 1kb..10mb"
+// in the language of msgs.
+func (msgs Messages) FilterSizePlaceholder() string {
+	return Catalog.Format(msgs.locale, "filterSizePlaceholder", nil)
+}
+
+// FilterDateHint says "按修改时间过滤，例如 date:today、date:week、date:7d 或日期区间"
+// in the language the app shows.
+func FilterDateHint() string {
+	return i18n.Say(func(l string) string { return In(l).FilterDateHint() })
+}
+
+// FilterDateHint says "按修改时间过滤，例如 date:today、date:week、date:7d 或日期区间"
+// in the language of msgs.
+func (msgs Messages) FilterDateHint() string {
+	return Catalog.Format(msgs.locale, "filterDateHint", nil)
+}
+
+// FilterDatePlaceholder says "today / week / 7d / 2026-01-01..2026-02-01"
+// in the language the app shows.
+func FilterDatePlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).FilterDatePlaceholder() })
+}
+
+// FilterDatePlaceholder says "today / week / 7d / 2026-01-01..2026-02-01"
+// in the language of msgs.
+func (msgs Messages) FilterDatePlaceholder() string {
+	return Catalog.Format(msgs.locale, "filterDatePlaceholder", nil)
+}
+
+// FilterIsHint says "is:dir 只看文件夹，is:file 只看文件"
+// in the language the app shows.
+func FilterIsHint() string {
+	return i18n.Say(func(l string) string { return In(l).FilterIsHint() })
+}
+
+// FilterIsHint says "is:dir 只看文件夹，is:file 只看文件"
+// in the language of msgs.
+func (msgs Messages) FilterIsHint() string {
+	return Catalog.Format(msgs.locale, "filterIsHint", nil)
+}
+
+// FilterIsPlaceholder says "dir 或 file"
+// in the language the app shows.
+func FilterIsPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).FilterIsPlaceholder() })
+}
+
+// FilterIsPlaceholder says "dir 或 file"
+// in the language of msgs.
+func (msgs Messages) FilterIsPlaceholder() string {
+	return Catalog.Format(msgs.locale, "filterIsPlaceholder", nil)
+}
+
+// FilterExcludeHint says "排除名称或路径包含指定词的条目，例如 -node_modules"
+// in the language the app shows.
+func FilterExcludeHint() string {
+	return i18n.Say(func(l string) string { return In(l).FilterExcludeHint() })
+}
+
+// FilterExcludeHint says "排除名称或路径包含指定词的条目，例如 -node_modules"
+// in the language of msgs.
+func (msgs Messages) FilterExcludeHint() string {
+	return Catalog.Format(msgs.locale, "filterExcludeHint", nil)
+}
+
+// FilterExcludePlaceholder says "node_modules"
+// in the language the app shows.
+func FilterExcludePlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).FilterExcludePlaceholder() })
+}
+
+// FilterExcludePlaceholder says "node_modules"
+// in the language of msgs.
+func (msgs Messages) FilterExcludePlaceholder() string {
+	return Catalog.Format(msgs.locale, "filterExcludePlaceholder", nil)
 }
 
 // SettingsDiagnostics says "索引与诊断"

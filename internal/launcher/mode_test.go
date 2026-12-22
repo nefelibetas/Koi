@@ -19,6 +19,18 @@ func TestWindowModeAndIds(t *testing.T) {
 	if ModeIcon(PageWindows) == nil {
 		t.Fatal("ModeIcon(PageWindows) is nil")
 	}
+	if !(PageState{Kind: PageTools}).IsExplicitMode() || ModeIcon(PageTools) == nil {
+		t.Fatal("PageTools should be an explicit mode with an icon")
+	}
+	foundTools := false
+	for _, item := range ActionItems() {
+		if item.Id == ActionModeId(PageTools) {
+			foundTools = true
+		}
+	}
+	if !foundTools {
+		t.Fatal("ActionItems missing Tools action")
+	}
 
 	id := WindowId(0x1234abcd)
 	if id != "window:1234abcd" {

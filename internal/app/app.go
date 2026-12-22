@@ -55,8 +55,10 @@ type Launcher struct {
 	PageState *ui.Signal[launcher.PageState]
 	// Filters 是搜索语法识别出的文件过滤条件；只对主页混合搜索和文件
 	// 搜索生效，界面在搜索栏下方显示转化后的条件标记。
-	Filters    *ui.Signal[[]files.Filter]
-	HomeLayout *ui.Signal[launcher.HomeLayout]
+	Filters *ui.Signal[[]files.Filter]
+	// FiltersOpen 控制内容区顶部过滤设置面板的展开状态。
+	FiltersOpen *ui.Signal[bool]
+	HomeLayout  *ui.Signal[launcher.HomeLayout]
 	// 主页根页面的项目：全部显式搜索模式、添加书签、固定到主页的书签，
 	// 以及 Windows 上的系统动作；顺序由 settings.json 的 homeOrder 保存。
 	Actions *ui.Signal[[]launcher.ContentItem]
@@ -158,6 +160,7 @@ func NewLauncher() *Launcher {
 	query := ui.NewSignal("")
 	pageState := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
 	filters := ui.NewSignalFunc([]files.Filter(nil), filtersEqual)
+	filtersOpen := ui.NewSignal(false)
 	actions := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
 	results := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
 	mixedApps := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
@@ -235,6 +238,7 @@ func NewLauncher() *Launcher {
 		Query:                query,
 		PageState:            pageState,
 		Filters:              filters,
+		FiltersOpen:          filtersOpen,
 		HomeLayout:           homeLayout,
 		Actions:              actions,
 		Results:              results,
@@ -275,6 +279,7 @@ func NewLauncher() *Launcher {
 		Query:            query,
 		PageState:        pageState,
 		Filters:          filters,
+		FiltersOpen:      filtersOpen,
 		HomeLayout:       homeLayout,
 		SearchEngine:     searchEngine,
 		Engines:          engineSignal,
@@ -306,7 +311,7 @@ func NewLauncher() *Launcher {
 		SelectMixedSection: launcher.selectMixedSection,
 	})
 	launcher.inputPane = pages.NewInputPane(
-		query, pageState, filters, searchEngine, engineSignal, adding, addingBookmark,
+		query, pageState, filters, filtersOpen, searchEngine, engineSignal, adding, addingBookmark,
 		launcher.openAddEngine, launcher.cancelAddEngine, launcher.cancelAddBookmark,
 		launcher.activateSelected, launcher.hide,
 	)
@@ -407,6 +412,14 @@ func (l *Launcher) filtersPeek() []files.Filter {
 	return l.Filters.Peek()
 }
 
+// queryPeek 读取当前输入框查询，不订阅信号；测试里可能没有初始化 Query。
+func (l *Launcher) queryPeek() string {
+	if l.Query == nil {
+		return ""
+	}
+	return l.Query.Peek()
+}
+
 // filtersGet 在 Watch 的 compute 里读取过滤条件并订阅变化。
 func (l *Launcher) filtersGet() []files.Filter {
 	if l.Filters == nil {
@@ -451,6 +464,7 @@ func (l *Launcher) watchPageTransitions() {
 			}
 		},
 		func(s, _ state) {
+			toolQuery := launcher.IsToolQuery(s.query)
 			switch s.kind {
 			case launcher.PageHome:
 				if s.query != "" || s.filters > 0 {
@@ -458,7 +472,7 @@ func (l *Launcher) watchPageTransitions() {
 					l.mixedFileSelection = ""
 					l.mixedWindowSelection = ""
 					section := launcher.SectionApps
-					if s.filters > 0 {
+					if s.filters > 0 && !toolQuery {
 						section = launcher.SectionFiles
 					}
 					l.PageState.Set(launcher.PageState{
@@ -468,6 +482,17 @@ func (l *Launcher) watchPageTransitions() {
 					l.Selected.Set("")
 				}
 			case launcher.PageHomeSearch:
+				// `>` 工具查询优先展示工具选择列表，不因已有文件过滤条件
+				// 被强制留在文件类别。
+				if toolQuery {
+					if s.section != launcher.SectionApps {
+						l.PageState.Set(launcher.PageState{
+							Kind:    launcher.PageHomeSearch,
+							Section: launcher.SectionApps,
+						})
+					}
+					return
+				}
 				if s.filters > 0 && s.section != launcher.SectionFiles {
 					l.PageState.Set(launcher.PageState{
 						Kind:    launcher.PageHomeSearch,
@@ -491,6 +516,7 @@ func (l *Launcher) watchResults() {
 	type state struct {
 		query          string
 		kind           launcher.PageKind
+		tool           string
 		version        int
 		filesVersion   int
 		filesLimit     int
@@ -500,9 +526,11 @@ func (l *Launcher) watchResults() {
 	}
 	ui.Watch(
 		func() state {
+			page := l.PageState.Get()
 			return state{
 				query:          l.Query.Get(),
-				kind:           l.PageState.Get().Kind,
+				kind:           page.Kind,
+				tool:           page.Tool,
 				version:        l.Apps.Version.Get(),
 				filesVersion:   l.Files.Version.Get(),
 				filesLimit:     l.fileLimit.Get(),
@@ -538,14 +566,24 @@ func (l *Launcher) watchResults() {
 			var (
 				appRank   func(launcher.ItemId) int64
 				fileRanks []files.RankedPath
-				tools     []launcher.ContentItem
 			)
 			if l.Usage != nil && (s.kind == launcher.PageApps || s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch) {
 				appRank, fileRanks = l.usageRanks(now)
 			}
-			if s.kind == launcher.PageApps || s.kind == launcher.PageFiles ||
-				s.kind == launcher.PageHomeSearch || s.kind == launcher.PageWindows {
-				tools = launcher.ToolItems(s.query, now)
+			// 主页混合搜索里以 `>` 开头时展示工具选择列表，不搜索应用与文件。
+			if s.kind == launcher.PageHomeSearch && launcher.IsToolQuery(s.query) {
+				l.MixedApps.Set(launcher.ToolChoices(launcher.ToolQueryFilter(s.query)))
+				l.MixedFiles.Set(nil)
+				if l.MixedWindows != nil {
+					l.MixedWindows.Set(nil)
+				}
+				if l.fileHasMore.Peek() {
+					l.fileHasMore.Set(false)
+				}
+				if l.Results != nil && len(l.Results.Peek()) > 0 {
+					l.Results.Set(nil)
+				}
+				return
 			}
 			fileSearch := s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch
 			// 查询、过滤条件或页面切换到文件结果时回到第一页；同一查询继续
@@ -558,41 +596,47 @@ func (l *Launcher) watchResults() {
 			}
 			switch s.kind {
 			case launcher.PageApps:
-				l.Results.Set(withTools(tools, l.Apps.SearchRanked(s.query, appRank)))
+				l.Results.Set(l.Apps.SearchRanked(s.query, appRank))
 				if l.fileHasMore.Peek() {
 					l.fileHasMore.Set(false)
 				}
 			case launcher.PageHomeSearch:
 				limit := max(s.filesLimit, files.PageSize)
 				if len(filters) > 0 {
-					// 有文件过滤条件时不搜索应用，只显示文件结果；合成的小工具
-					// 结果仍放在列表最前面，与文件结果共存。
+					// 有文件过滤条件时不搜索应用，只显示文件结果。
 					results, hasMore := l.Files.SearchFilteredRanked(s.query, filters, limit, fileRanks)
 					l.MixedApps.Set(nil)
 					if l.MixedWindows != nil {
 						l.MixedWindows.Set(nil)
 					}
-					l.MixedFiles.Set(withTools(tools, fileContentItems(results, s.query)))
+					l.MixedFiles.Set(fileContentItems(results, s.query))
 					l.fileHasMore.Set(hasMore)
 					break
 				}
-				// 三类结果同时计算，Tab 切换当前来源时无需重新搜索。小工具
-				// 结果在三类里都放在最前面，切换分类后仍能直接复制。
-				apps := withTools(tools, l.Apps.SearchRanked(s.query, appRank))
+				// 三类结果同时计算，Tab 切换当前来源时无需重新搜索。
+				l.MixedApps.Set(l.Apps.SearchRanked(s.query, appRank))
 				results, hasMore := l.Files.SearchLimitRanked(s.query, limit, fileRanks)
-				l.MixedApps.Set(apps)
-				l.MixedFiles.Set(withTools(tools, fileContentItems(results, s.query)))
+				l.MixedFiles.Set(fileContentItems(results, s.query))
 				if l.MixedWindows != nil {
-					l.MixedWindows.Set(withTools(tools, l.windowResults(s.query, s.hidden)))
+					l.MixedWindows.Set(l.windowResults(s.query, s.hidden))
 				}
 				l.fileHasMore.Set(hasMore)
 			case launcher.PageFiles:
 				limit := max(s.filesLimit, files.PageSize)
 				results, hasMore := l.Files.SearchFilteredRanked(s.query, filters, limit, fileRanks)
-				l.Results.Set(withTools(tools, fileContentItems(results, s.query)))
+				l.Results.Set(fileContentItems(results, s.query))
 				l.fileHasMore.Set(hasMore)
 			case launcher.PageWindows:
-				l.Results.Set(withTools(tools, l.windowResults(s.query, s.hidden)))
+				l.Results.Set(l.windowResults(s.query, s.hidden))
+				if l.fileHasMore.Peek() {
+					l.fileHasMore.Set(false)
+				}
+			case launcher.PageTools:
+				if s.tool != "" {
+					l.Results.Set(launcher.ToolResultItems(s.tool, s.query, now))
+				} else {
+					l.Results.Set(launcher.ToolChoices(s.query))
+				}
 				if l.fileHasMore.Peek() {
 					l.fileHasMore.Set(false)
 				}
@@ -643,7 +687,7 @@ func (l *Launcher) scheduleMemoryRelease() {
 // 时由内容区的选中项校验落到第一项）。
 func (l *Launcher) selectMixedSection(section launcher.SearchSection) {
 	page := l.PageState.Peek()
-	if page.Kind != launcher.PageHomeSearch || page.Section == section {
+	if page.Kind != launcher.PageHomeSearch || page.Section == section || launcher.IsToolQuery(l.queryPeek()) {
 		return
 	}
 	if len(l.filtersPeek()) > 0 && section != launcher.SectionFiles {
@@ -811,17 +855,6 @@ func windowContentItems(list []windows.Window, query string) []launcher.ContentI
 	return items
 }
 
-// withTools 把内置小工具的合成条目放在普通搜索结果最前面。
-func withTools(tools, items []launcher.ContentItem) []launcher.ContentItem {
-	if len(tools) == 0 {
-		return items
-	}
-	combined := make([]launcher.ContentItem, 0, len(tools)+len(items))
-	combined = append(combined, tools...)
-	combined = append(combined, items...)
-	return combined
-}
-
 // fileContentItems 把文件搜索结果转换成列表行；文件图标按完整路径懒加载。
 func fileContentItems(results []files.Result, query string) []launcher.ContentItem {
 	items := make([]launcher.ContentItem, 0, len(results))
@@ -948,6 +981,10 @@ func (launcher *Launcher) hide() {
 func (launcher *Launcher) clearQuery() {
 	if launcher.inputPane != nil {
 		launcher.inputPane.Clear()
+		return
+	}
+	if launcher.Query != nil {
+		launcher.Query.Set("")
 	}
 }
 
@@ -983,6 +1020,9 @@ func (l *Launcher) clearToRoot() {
 	l.clearQuery()
 	if l.Filters != nil {
 		l.Filters.Set(nil)
+	}
+	if l.FiltersOpen != nil {
+		l.FiltersOpen.Set(false)
 	}
 	l.PageState.Set(launcher.PageState{Kind: launcher.PageHome})
 	// 先把信号变化应用到界面，避免清空输入和退回主页留下过渡。
@@ -1117,6 +1157,18 @@ func (l *Launcher) activateItem(item launcher.ContentItem) {
 			l.inputPane.Focus()
 		}
 	}()
+	// 工具选择条目：清空查询与过滤条件，进入对应工具的参数输入模式。
+	if toolID, ok := launcher.ParseToolPickId(item.Id); ok {
+		l.clearQuery()
+		if l.Filters != nil {
+			l.Filters.Set(nil)
+		}
+		if l.FiltersOpen != nil {
+			l.FiltersOpen.Set(false)
+		}
+		l.PageState.Set(launcher.PageState{Kind: launcher.PageTools, Tool: toolID})
+		return
+	}
 	// 内置小工具结果：复制到剪贴板，保留面板和当前查询，并显示提示。
 	if strings.HasPrefix(string(item.Id), "tool:") {
 		if err := writeClipboardText(item.CopyText); err != nil {
@@ -1144,6 +1196,9 @@ func (l *Launcher) activateItem(item launcher.ContentItem) {
 	// 显式搜索模式动作只切换页面，不隐藏面板；输入框继续持有焦点。
 	for _, mode := range launcher.AllModes {
 		if item.Id == launcher.ActionModeId(mode) {
+			if l.FiltersOpen != nil {
+				l.FiltersOpen.Set(false)
+			}
 			l.PageState.Set(launcher.PageState{Kind: mode})
 			return
 		}
