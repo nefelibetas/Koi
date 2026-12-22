@@ -84,12 +84,21 @@ func TestClipboardPersisterToggleAndDebounce(t *testing.T) {
 	if _, ok := history.AddEntry(savedTextEntry("second", time.Now())); !ok {
 		t.Fatal("failed to add second entry")
 	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	persister.Notify()
+	// 只通过 stat 等待原子替换完成，再一次性解密读取；在 Windows 上一边
+	// 轮询读取目标文件一边重命名会因共享冲突导致写入失败。
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		entries, err = clipboard.LoadHistory(path)
-		if err == nil && len(entries) == 2 && entries[0].Text() == "second" && entries[1].Text() == "first" {
-			break
+		info, statErr := os.Stat(path)
+		if statErr == nil && !info.ModTime().Equal(before.ModTime()) {
+			entries, err = clipboard.LoadHistory(path)
+			if err == nil && len(entries) == 2 && entries[0].Text() == "second" && entries[1].Text() == "first" {
+				break
+			}
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("debounced save did not finish: entries=%+v err=%v", entries, err)

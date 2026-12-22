@@ -327,17 +327,12 @@ func (inputPane *InputPane) activeToolDef() (launcher.ToolDef, bool) {
 	return launcher.FindTool(page.Tool)
 }
 
-// showsFilterButton 报告是否显示输入框右侧的过滤设置按钮。过滤条件只对
-// 主页、主页混合搜索和文件搜索生效；工具模式（包括输入 `>` 选择工具时）
-// 与其它显式模式不显示。
+// showsFilterButton 报告是否显示输入框右侧的过滤设置按钮。过滤条件只在
+// 文件搜索模式生效，主页、混合搜索、工具模式与其它显式模式都不显示；
+// 在文件搜索里输入 `>` 选择工具时也暂时隐藏。
 func (inputPane *InputPane) showsFilterButton() bool {
 	page := inputPane.pageState.Get()
-	switch page.Kind {
-	case launcher.PageHome, launcher.PageHomeSearch, launcher.PageFiles:
-		return !launcher.IsToolQuery(inputPane.query.Get())
-	default:
-		return false
-	}
+	return page.Kind == launcher.PageFiles && !launcher.IsToolQuery(inputPane.query.Get())
 }
 
 // filterCount 返回当前过滤条件数量，供徽标绑定使用。
@@ -452,8 +447,12 @@ func searchFilterDateLabel(filter files.Filter) string {
 	return filter.Value
 }
 
-// hasFilters 是标记行是否显示的绑定，订阅过滤条件信号。
+// hasFilters 是标记行是否显示的绑定：只在文件搜索模式展示过滤条件标记，
+// 输入 `>` 选择工具时让位给工具列表。
 func (inputPane *InputPane) hasFilters() bool {
+	if inputPane.pageState.Get().Kind != launcher.PageFiles || launcher.IsToolQuery(inputPane.query.Get()) {
+		return false
+	}
 	return inputPane.filters != nil && len(inputPane.filters.Get()) > 0
 }
 
@@ -461,15 +460,10 @@ func (inputPane *InputPane) hasFiltersPeek() bool {
 	return inputPane.filters != nil && len(inputPane.filters.Peek()) > 0
 }
 
-// parsesFilters 报告当前页面是否把输入语法解析成文件过滤条件；只有主页
-// 混合搜索和文件搜索生效，其他模式按普通文本搜索。
+// parsesFilters 报告当前页面是否把输入语法解析成文件过滤条件；只有文件
+// 搜索模式生效，其他页面按普通文本搜索。
 func (inputPane *InputPane) parsesFilters() bool {
-	switch inputPane.pageState.Peek().Kind {
-	case launcher.PageHome, launcher.PageHomeSearch, launcher.PageFiles:
-		return true
-	default:
-		return false
-	}
+	return inputPane.pageState.Peek().Kind == launcher.PageFiles
 }
 
 // handleChange 监听用户输入：首先识别 `>工具词 ` 形式，空格结束时进入
@@ -517,13 +511,18 @@ func (inputPane *InputPane) handleChange() {
 }
 
 // tryCommitTool 识别以 `>` 开头的工具触发词：用户在 `>calc` 后输入空格
-// 时清空输入、过滤条件并进入对应工具的输入模式。只有主页、主页混合搜索
-// 和工具选择页响应；参数文本或未识别的工具词返回 false，按原逻辑处理。
+// 时清空输入、过滤条件并进入对应工具的输入模式。主页、混合搜索、应用/
+// 文件/窗口搜索和工具选择页响应；工具参数、网页与剪贴板页不响应，未识别
+// 的工具词也返回 false，按原逻辑处理。
 func (inputPane *InputPane) tryCommitTool() bool {
 	page := inputPane.pageState.Peek()
-	switch {
-	case page.Kind == launcher.PageHome || page.Kind == launcher.PageHomeSearch:
-	case page.Kind == launcher.PageTools && page.Tool == "":
+	switch page.Kind {
+	case launcher.PageHome, launcher.PageHomeSearch, launcher.PageFiles,
+		launcher.PageApps, launcher.PageWindows:
+	case launcher.PageTools:
+		if page.Tool != "" {
+			return false
+		}
 	default:
 		return false
 	}

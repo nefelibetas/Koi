@@ -65,7 +65,7 @@ func TestEscape(t *testing.T) {
 
 func TestSearchFilterTokenInput(t *testing.T) {
 	query := ui.NewSignal("")
-	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
+	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageFiles})
 	filters := newTestFilters()
 	engine := ui.NewSignal(launcher.DefaultSearchEngineId)
 	engines := ui.NewSignalFunc(launcher.BuiltinSearchEngines(), launcher.SearchEnginesEqual)
@@ -78,7 +78,7 @@ func TestSearchFilterTokenInput(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 空格触发：合法语法从输入文本移到条件下标记，输入框清空。
+	// 文件搜索模式下空格触发：合法语法从输入文本移到条件下标记，输入框清空。
 	tt.Type("ext:pdf ")
 	tt.Frame()
 	if got := query.Peek(); got != "" {
@@ -114,24 +114,30 @@ func TestSearchFilterTokenInput(t *testing.T) {
 		t.Fatalf("filters after click remove = %+v", got)
 	}
 
-	// 逐层 Esc：先清关键词并保留条件，再清条件并回到主页，最后退出。
-	page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionFiles})
+	// 文件搜索模式下逐层 Esc：先清关键词并保留条件，再清条件，然后退出
+	// 文件搜索回到主页，最后才是隐藏面板。
 	tt.Type("abc")
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
-	if query.Peek() != "" || len(filters.Peek()) != 1 || page.Peek().Kind != launcher.PageHomeSearch {
+	if query.Peek() != "" || len(filters.Peek()) != 1 || page.Peek().Kind != launcher.PageFiles {
 		t.Fatalf("first Esc: query=%q filters=%+v page=%+v", query.Peek(), filters.Peek(), page.Peek())
 	}
 	tt.Key(0, ui.KeyEscape)
-	if len(filters.Peek()) != 0 || page.Peek().Kind != launcher.PageHome {
+	if len(filters.Peek()) != 0 || page.Peek().Kind != launcher.PageFiles {
 		t.Fatalf("second Esc: filters=%+v page=%+v", filters.Peek(), page.Peek())
 	}
 	tt.Key(0, ui.KeyEscape)
+	if page.Peek().Kind != launcher.PageHome || exits != 0 {
+		t.Fatalf("third Esc: page=%+v exits=%d", page.Peek(), exits)
+	}
+	tt.Key(0, ui.KeyEscape)
 	if exits != 1 {
-		t.Fatalf("third Esc exits=%d", exits)
+		t.Fatalf("fourth Esc exits=%d", exits)
 	}
 
 	// 输入框为空时 Backspace 删除最后一个标记。
+	page.Set(launcher.PageState{Kind: launcher.PageFiles})
+	tt.Frame()
 	tt.Type("ext:pdf ")
 	tt.Frame()
 	if len(filters.Peek()) != 1 {
@@ -146,7 +152,17 @@ func TestSearchFilterTokenInput(t *testing.T) {
 	}
 
 	// 非文件模式不解析语法，保持普通文本搜索。
+	pane.Clear()
+	page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionApps})
+	tt.Frame()
+	tt.Type("ext:pdf ")
+	tt.Frame()
+	if got := query.Peek(); got != "ext:pdf " || len(filters.Peek()) != 0 {
+		t.Fatalf("home search should not parse filters: query=%q filters=%+v", got, filters.Peek())
+	}
+	pane.Clear()
 	page.Set(launcher.PageState{Kind: launcher.PageApps})
+	tt.Frame()
 	tt.Type("ext:pdf ")
 	tt.Frame()
 	if got := query.Peek(); got != "ext:pdf " || len(filters.Peek()) != 0 {
@@ -167,8 +183,13 @@ func TestFilterButtonVisibilityBadgeAndToggle(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
+	if _, ok := tt.Find("过滤设置"); ok {
+		t.Fatalf("filter button shown on home: %v", tt.Texts())
+	}
+	page.Set(launcher.PageState{Kind: launcher.PageFiles})
+	tt.Frame()
 	if _, ok := tt.Find("过滤设置"); !ok {
-		t.Fatalf("filter button missing on home: %v", tt.Texts())
+		t.Fatalf("filter button missing in file search: %v", tt.Texts())
 	}
 	if err := tt.Click("过滤设置"); err != nil {
 		t.Fatalf("click filter button: %v", err)
@@ -191,22 +212,33 @@ func TestFilterButtonVisibilityBadgeAndToggle(t *testing.T) {
 		t.Fatalf("filter badge count missing: %v", tt.Texts())
 	}
 
-	// 工具模式、其它显式模式以及正在输入 `>` 选择工具时都不显示过滤按钮。
+	// 文件搜索里输入 `>` 选择工具时暂时隐藏过滤按钮和条件标记。
+	query.Set(">cal")
+	tt.Frame()
+	if _, ok := tt.Find("过滤设置"); ok {
+		t.Fatal("filter button shown while selecting a tool in file search")
+	}
+	if tt.HasText("类型 PDF") {
+		t.Fatalf("filter chips shown during tool query: %v", tt.Texts())
+	}
+	query.Set("")
+	tt.Frame()
+	if _, ok := tt.Find("过滤设置"); !ok {
+		t.Fatal("filter button did not return after clearing tool query")
+	}
+
+	// 工具模式与其它非文件模式不显示过滤按钮。
 	for _, state := range []launcher.PageState{
 		{Kind: launcher.PageTools, Tool: launcher.ToolCalc},
 		{Kind: launcher.PageApps},
+		{Kind: launcher.PageHome},
+		{Kind: launcher.PageHomeSearch, Section: launcher.SectionApps},
 	} {
 		page.Set(state)
 		tt.Frame()
 		if _, ok := tt.Find("过滤设置"); ok {
 			t.Fatalf("filter button shown on %+v", state)
 		}
-	}
-	page.Set(launcher.PageState{Kind: launcher.PageHome})
-	query.Set(">cal")
-	tt.Frame()
-	if _, ok := tt.Find("过滤设置"); ok {
-		t.Fatal("filter button shown while selecting a tool")
 	}
 }
 
@@ -256,12 +288,12 @@ func TestToolTriggerOnSpaceEnterToolMode(t *testing.T) {
 		}
 	})
 
-	t.Run("case insensitive and clears filters", func(t *testing.T) {
+	t.Run("case insensitive and clears filters from file search", func(t *testing.T) {
 		query, page, filters, filtersOpen, tt := newPane(t)
 		ext, _ := files.ParseFilterToken("ext:pdf")
 		filters.Set([]files.Filter{ext})
 		filtersOpen.Set(true)
-		page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionFiles})
+		page.Set(launcher.PageState{Kind: launcher.PageFiles})
 		tt.Frame()
 		tt.Type(">UUID ")
 		tt.Frame()

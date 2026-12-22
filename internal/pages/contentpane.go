@@ -287,14 +287,9 @@ func (contentPane *ContentPane) mixedTabs() {
 		ui.Row().Style(design.MixedTabs).Children(func() {
 			ui.Shortcut(0, ui.KeyTab, contentPane.nextMixedSection)
 			ui.Shortcut(ui.Shift, ui.KeyTab, contentPane.previousMixedSection)
-			// 存在文件过滤条件时只显示文件结果，应用与窗口标签都不出现。
-			ui.Show(func() bool { return !contentPane.hasFilters() }, func() {
-				contentPane.mixedTab(launcher.SectionApps, icons.Apps, locales.MixedApps(), contentPane.mixedApps)
-			})
+			contentPane.mixedTab(launcher.SectionApps, icons.Apps, locales.MixedApps(), contentPane.mixedApps)
 			contentPane.mixedTab(launcher.SectionFiles, icons.Files, locales.MixedFiles(), contentPane.mixedFiles)
-			ui.Show(func() bool { return !contentPane.hasFilters() }, func() {
-				contentPane.mixedTab(launcher.SectionWindows, icons.Window, locales.MixedWindows(), contentPane.mixedWindows)
-			})
+			contentPane.mixedTab(launcher.SectionWindows, icons.Window, locales.MixedWindows(), contentPane.mixedWindows)
 		})
 	})
 }
@@ -344,7 +339,7 @@ func (contentPane *ContentPane) previousMixedSection() {
 
 func (contentPane *ContentPane) cycleMixedSection(delta int) {
 	page := contentPane.pageState.Peek()
-	if page.Kind != launcher.PageHomeSearch || contentPane.hasFiltersPeek() || contentPane.toolSearchPeek() {
+	if page.Kind != launcher.PageHomeSearch || contentPane.toolSearchPeek() {
 		return
 	}
 	index := slices.Index(mixedSections, page.Section)
@@ -360,9 +355,6 @@ func (contentPane *ContentPane) cycleMixedSection(delta int) {
 func (contentPane *ContentPane) chooseMixedSection(section launcher.SearchSection) {
 	page := contentPane.pageState.Peek()
 	if page.Kind != launcher.PageHomeSearch || page.Section == section || contentPane.toolSearchPeek() {
-		return
-	}
-	if section != launcher.SectionFiles && contentPane.hasFiltersPeek() {
 		return
 	}
 	if contentPane.selectMixedSection != nil {
@@ -533,8 +525,8 @@ func (contentPane *ContentPane) newList(row func(launcher.ContentItem, ui.ListRo
 	return list
 }
 
-// filterSettingsShown 报告内容区顶部是否显示过滤设置面板。面板只在可
-// 使用文件过滤条件的页面出现，且添加表单打开时让位。
+// filterSettingsShown 报告内容区顶部是否显示过滤设置面板。面板只在文件
+// 搜索模式出现，添加表单打开或输入 `>` 选择工具时让位。
 func (contentPane *ContentPane) filterSettingsShown() bool {
 	if contentPane.filtersOpen == nil || !contentPane.filtersOpen.Get() {
 		return false
@@ -542,12 +534,7 @@ func (contentPane *ContentPane) filterSettingsShown() bool {
 	if contentPane.addingShown() || contentPane.bookmarkFormShown() || contentPane.toolSearchShown() {
 		return false
 	}
-	switch contentPane.pageState.Get().Kind {
-	case launcher.PageHome, launcher.PageHomeSearch, launcher.PageFiles:
-		return true
-	default:
-		return false
-	}
+	return contentPane.pageState.Get().Kind == launcher.PageFiles
 }
 
 // mixedTabsShown 报告是否显示混合搜索的类别切换条；工具查询时不显示。
@@ -570,13 +557,14 @@ func (contentPane *ContentPane) toolSearchPeek() bool {
 // 主页混合搜索下的工具选择项带说明文本，同样使用文件行高；进入具体
 // 工具后结果只有一行，使用普通行高。
 func (contentPane *ContentPane) dataRowHeight(page launcher.PageState) float32 {
+	if contentPane.toolSearchPeek() {
+		// 工具选择项带一行说明文字，任何搜索模式下都使用文件行高。
+		return design.RowFileHeight
+	}
 	if page.Kind == launcher.PageFiles || page.Kind == launcher.PageWindows {
 		return design.RowFileHeight
 	}
 	if page.Kind == launcher.PageHomeSearch {
-		if contentPane.toolSearchPeek() {
-			return design.RowFileHeight
-		}
 		if page.Section == launcher.SectionFiles || page.Section == launcher.SectionWindows {
 			return design.RowFileHeight
 		}
@@ -771,10 +759,6 @@ func (contentPane *ContentPane) visibleItems() []launcher.ContentItem {
 // hasFilters 是文件过滤条件是否存在的绑定，订阅过滤条件信号。
 func (contentPane *ContentPane) hasFilters() bool {
 	return contentPane.filters != nil && len(contentPane.filters.Get()) > 0
-}
-
-func (contentPane *ContentPane) hasFiltersPeek() bool {
-	return contentPane.filters != nil && len(contentPane.filters.Peek()) > 0
 }
 
 // isClipboardMode 报告当前是否为剪贴板历史模式；该模式使用左右分栏布局。

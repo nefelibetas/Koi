@@ -53,8 +53,8 @@ type Launcher struct {
 	// 原有行为。查询由输入框绑定，页面切换由 watchPageTransitions 维护。
 	Query     *ui.Signal[string]
 	PageState *ui.Signal[launcher.PageState]
-	// Filters 是搜索语法识别出的文件过滤条件；只对主页混合搜索和文件
-	// 搜索生效，界面在搜索栏下方显示转化后的条件标记。
+	// Filters 是搜索语法识别出的文件过滤条件；只在文件搜索模式生效，
+	// 界面在搜索栏下方显示转化后的条件标记。
 	Filters *ui.Signal[[]files.Filter]
 	// FiltersOpen 控制内容区顶部过滤设置面板的展开状态。
 	FiltersOpen *ui.Signal[bool]
@@ -451,7 +451,6 @@ func (l *Launcher) watchPageTransitions() {
 		query   string
 		kind    launcher.PageKind
 		section launcher.SearchSection
-		filters int
 	}
 	ui.Watch(
 		func() state {
@@ -460,31 +459,24 @@ func (l *Launcher) watchPageTransitions() {
 				query:   strings.TrimSpace(l.Query.Get()),
 				kind:    page.Kind,
 				section: page.Section,
-				filters: len(l.filtersGet()),
 			}
 		},
 		func(s, _ state) {
-			toolQuery := launcher.IsToolQuery(s.query)
 			switch s.kind {
 			case launcher.PageHome:
-				if s.query != "" || s.filters > 0 {
+				if s.query != "" {
 					l.mixedAppSelection = ""
 					l.mixedFileSelection = ""
 					l.mixedWindowSelection = ""
-					section := launcher.SectionApps
-					if s.filters > 0 && !toolQuery {
-						section = launcher.SectionFiles
-					}
 					l.PageState.Set(launcher.PageState{
 						Kind:    launcher.PageHomeSearch,
-						Section: section,
+						Section: launcher.SectionApps,
 					})
 					l.Selected.Set("")
 				}
 			case launcher.PageHomeSearch:
-				// `>` 工具查询优先展示工具选择列表，不因已有文件过滤条件
-				// 被强制留在文件类别。
-				if toolQuery {
+				// `>` 工具查询展示工具选择列表，固定在应用分组。
+				if launcher.IsToolQuery(s.query) {
 					if s.section != launcher.SectionApps {
 						l.PageState.Set(launcher.PageState{
 							Kind:    launcher.PageHomeSearch,
@@ -493,14 +485,7 @@ func (l *Launcher) watchPageTransitions() {
 					}
 					return
 				}
-				if s.filters > 0 && s.section != launcher.SectionFiles {
-					l.PageState.Set(launcher.PageState{
-						Kind:    launcher.PageHomeSearch,
-						Section: launcher.SectionFiles,
-					})
-					return
-				}
-				if s.query == "" && s.filters == 0 {
+				if s.query == "" {
 					l.PageState.Set(launcher.PageState{Kind: launcher.PageHome})
 				}
 			}
@@ -570,20 +555,30 @@ func (l *Launcher) watchResults() {
 			if l.Usage != nil && (s.kind == launcher.PageApps || s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch) {
 				appRank, fileRanks = l.usageRanks(now)
 			}
-			// 主页混合搜索里以 `>` 开头时展示工具选择列表，不搜索应用与文件。
-			if s.kind == launcher.PageHomeSearch && launcher.IsToolQuery(s.query) {
-				l.MixedApps.Set(launcher.ToolChoices(launcher.ToolQueryFilter(s.query)))
-				l.MixedFiles.Set(nil)
-				if l.MixedWindows != nil {
-					l.MixedWindows.Set(nil)
+			// 以 `>` 开头时展示工具选择列表，不搜索应用、文件、窗口或剪贴板。
+			if launcher.IsToolQuery(s.query) {
+				choices := launcher.ToolChoices(launcher.ToolQueryFilter(s.query))
+				switch s.kind {
+				case launcher.PageHomeSearch:
+					l.MixedApps.Set(choices)
+					l.MixedFiles.Set(nil)
+					if l.MixedWindows != nil {
+						l.MixedWindows.Set(nil)
+					}
+					if l.fileHasMore.Peek() {
+						l.fileHasMore.Set(false)
+					}
+					if l.Results != nil && len(l.Results.Peek()) > 0 {
+						l.Results.Set(nil)
+					}
+					return
+				case launcher.PageFiles, launcher.PageApps, launcher.PageWindows:
+					l.Results.Set(choices)
+					if l.fileHasMore.Peek() {
+						l.fileHasMore.Set(false)
+					}
+					return
 				}
-				if l.fileHasMore.Peek() {
-					l.fileHasMore.Set(false)
-				}
-				if l.Results != nil && len(l.Results.Peek()) > 0 {
-					l.Results.Set(nil)
-				}
-				return
 			}
 			fileSearch := s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch
 			// 查询、过滤条件或页面切换到文件结果时回到第一页；同一查询继续
@@ -602,18 +597,8 @@ func (l *Launcher) watchResults() {
 				}
 			case launcher.PageHomeSearch:
 				limit := max(s.filesLimit, files.PageSize)
-				if len(filters) > 0 {
-					// 有文件过滤条件时不搜索应用，只显示文件结果。
-					results, hasMore := l.Files.SearchFilteredRanked(s.query, filters, limit, fileRanks)
-					l.MixedApps.Set(nil)
-					if l.MixedWindows != nil {
-						l.MixedWindows.Set(nil)
-					}
-					l.MixedFiles.Set(fileContentItems(results, s.query))
-					l.fileHasMore.Set(hasMore)
-					break
-				}
-				// 三类结果同时计算，Tab 切换当前来源时无需重新搜索。
+				// 三类结果同时计算，Tab 切换当前来源时无需重新搜索；过滤
+				// 条件只在文件搜索模式生效，混合搜索始终返回全部类别。
 				l.MixedApps.Set(l.Apps.SearchRanked(s.query, appRank))
 				results, hasMore := l.Files.SearchLimitRanked(s.query, limit, fileRanks)
 				l.MixedFiles.Set(fileContentItems(results, s.query))
@@ -688,9 +673,6 @@ func (l *Launcher) scheduleMemoryRelease() {
 func (l *Launcher) selectMixedSection(section launcher.SearchSection) {
 	page := l.PageState.Peek()
 	if page.Kind != launcher.PageHomeSearch || page.Section == section || launcher.IsToolQuery(l.queryPeek()) {
-		return
-	}
-	if len(l.filtersPeek()) > 0 && section != launcher.SectionFiles {
 		return
 	}
 	switch page.Section {

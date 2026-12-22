@@ -2024,25 +2024,25 @@ func (msgs Messages) ToolCalcName() string {
 	return Catalog.Format(msgs.locale, "toolCalcName", nil)
 }
 
-// ToolCalcDescription says "数学表达式，如 2*(3+4)"
+// ToolCalcDescription says "高精度运算，支持 sin、cos、sqrt、log、^、! 等"
 // in the language the app shows.
 func ToolCalcDescription() string {
 	return i18n.Say(func(l string) string { return In(l).ToolCalcDescription() })
 }
 
-// ToolCalcDescription says "数学表达式，如 2*(3+4)"
+// ToolCalcDescription says "高精度运算，支持 sin、cos、sqrt、log、^、! 等"
 // in the language of msgs.
 func (msgs Messages) ToolCalcDescription() string {
 	return Catalog.Format(msgs.locale, "toolCalcDescription", nil)
 }
 
-// ToolCalcPlaceholder says "输入表达式，按 Enter 复制结果"
+// ToolCalcPlaceholder says "输入表达式，如 sqrt(2)*pi，按 Enter 复制"
 // in the language the app shows.
 func ToolCalcPlaceholder() string {
 	return i18n.Say(func(l string) string { return In(l).ToolCalcPlaceholder() })
 }
 
-// ToolCalcPlaceholder says "输入表达式，按 Enter 复制结果"
+// ToolCalcPlaceholder says "输入表达式，如 sqrt(2)*pi，按 Enter 复制"
 // in the language of msgs.
 func (msgs Messages) ToolCalcPlaceholder() string {
 	return Catalog.Format(msgs.locale, "toolCalcPlaceholder", nil)

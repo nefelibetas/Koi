@@ -411,8 +411,8 @@
 		"description": "内置小工具结果复制到剪贴板后的提示。"
 	},
 	"toolCalcName": "计算器",
-	"toolCalcDescription": "数学表达式，如 2*(3+4)",
-	"toolCalcPlaceholder": "输入表达式，按 Enter 复制结果",
+	"toolCalcDescription": "高精度运算，支持 sin、cos、sqrt、log、^、! 等",
+	"toolCalcPlaceholder": "输入表达式，如 sqrt(2)*pi，按 Enter 复制",
 	"toolTimestampName": "时间戳",
 	"toolTimestampDescription": "Unix 时间戳与日期时间互转",
 	"toolTimestampPlaceholder": "输入时间戳或日期时间，留空显示当前时间",

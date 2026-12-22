@@ -94,7 +94,7 @@ func TestWatchPageTransitions(t *testing.T) {
 	}
 }
 
-func TestWatchPageTransitionsWithFilters(t *testing.T) {
+func TestFiltersDoNotAffectPageTransitions(t *testing.T) {
 	isolateConfigDir(t)
 	query := ui.NewSignal("")
 	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageHome})
@@ -112,49 +112,54 @@ func TestWatchPageTransitionsWithFilters(t *testing.T) {
 	if !ok {
 		t.Fatal("ext:pdf should parse")
 	}
-	// 只有过滤条件、没有关键词也进入混合搜索，并固定文件类别。
+	// 只有过滤条件、没有关键词时留在主页，不进入混合搜索。
 	filters.Set([]files.Filter{filter})
 	tt.Frame()
-	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionFiles {
+	if got := page.Peek(); got.Kind != launcher.PageHome {
 		t.Fatalf("filters only gave %+v", got)
 	}
-	// 条件存在时不允许切到应用或窗口类别。
-	l.selectMixedSection(launcher.SectionApps)
-	if got := page.Peek(); got.Section != launcher.SectionFiles {
-		t.Fatalf("switched to apps with filters: %+v", got)
-	}
-	l.selectMixedSection(launcher.SectionWindows)
-	if got := page.Peek(); got.Section != launcher.SectionFiles {
-		t.Fatalf("switched to windows with filters: %+v", got)
-	}
-	// 清空关键词后只要还有条件就继续留在混合搜索。
+
+	// 输入查询进入混合搜索，固定从应用类别开始，不受过滤条件影响。
 	query.Set("abc")
 	tt.Frame()
-	query.Set("")
-	tt.Frame()
-	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionFiles {
-		t.Fatalf("cleared query with filters gave %+v", got)
+	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionApps {
+		t.Fatalf("query with filters gave %+v", got)
 	}
-	// `>` 工具查询优先展示应用分组里的工具列表，即使已有文件过滤条件。
+	// 过滤条件不再限制 Tab 切换或强制文件类别。
+	l.selectMixedSection(launcher.SectionFiles)
+	if got := page.Peek(); got.Section != launcher.SectionFiles {
+		t.Fatalf("switched to files with filters: %+v", got)
+	}
+	l.selectMixedSection(launcher.SectionWindows)
+	if got := page.Peek(); got.Section != launcher.SectionWindows {
+		t.Fatalf("switched to windows with filters: %+v", got)
+	}
+	query.Set("abcd")
+	tt.Frame()
+	if got := page.Peek(); got.Section != launcher.SectionWindows {
+		t.Fatalf("query change with filters gave %+v", got)
+	}
+
+	// `>` 工具查询固定在应用分组；清空查询后带过滤条件也回主页。
 	query.Set(">calc")
 	tt.Frame()
 	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionApps {
 		t.Fatalf("tool query with filters gave %+v", got)
 	}
-	l.selectMixedSection(launcher.SectionFiles)
-	if got := page.Peek(); got.Section != launcher.SectionApps {
-		t.Fatalf("selectMixedSection switched during tool query: %+v", got)
-	}
 	query.Set("")
 	tt.Frame()
-	if got := page.Peek(); got.Kind != launcher.PageHomeSearch || got.Section != launcher.SectionFiles {
-		t.Fatalf("after leaving tool query with filters gave %+v", got)
-	}
-	// 条件清空且没有关键词后回到主页根页面。
-	filters.Set(nil)
-	tt.Frame()
 	if got := page.Peek(); got.Kind != launcher.PageHome {
-		t.Fatalf("cleared filters gave %+v", got)
+		t.Fatalf("cleared query with filters gave %+v", got)
+	}
+
+	// 文件搜索是显式模式，查询和过滤条件变化都不改变页面。
+	page.Set(launcher.PageState{Kind: launcher.PageFiles})
+	query.Set("abc")
+	tt.Frame()
+	query.Set("")
+	tt.Frame()
+	if got := page.Peek(); got.Kind != launcher.PageFiles {
+		t.Fatalf("explicit file page changed to %+v", got)
 	}
 }
 
@@ -436,6 +441,20 @@ func TestWatchResultsToolMode(t *testing.T) {
 	if got := mixedApps.Peek(); len(got) != 1 || got[0].Id != launcher.ToolPickId(launcher.ToolBase64) {
 		t.Fatalf("filtered tool choices = %+v", got)
 	}
+
+	// 显式文件搜索中输入 `>` 同样展示工具选择列表，忽略过滤条件。
+	filter, ok := files.ParseFilterToken("ext:pdf")
+	if !ok {
+		t.Fatal("ext:pdf should parse")
+	}
+	filters.Set([]files.Filter{filter})
+	page.Set(launcher.PageState{Kind: launcher.PageFiles})
+	query.Set("> b64")
+	tt.Frame()
+	if got := results.Peek(); len(got) != 1 || got[0].Id != launcher.ToolPickId(launcher.ToolBase64) {
+		t.Fatalf("file mode tool query = %+v", got)
+	}
+	filters.Set(nil)
 
 	// 工具选择页：空查询列出全部工具，输入文字筛选工具。
 	query.Set("")

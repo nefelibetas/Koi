@@ -510,6 +510,7 @@ func TestMixedSearchTabCyclesThroughWindows(t *testing.T) {
 func TestFilterSettingsPanelAddsAndValidatesFilters(t *testing.T) {
 	h := newPaneHarness(t, launcher.HomeLayoutList)
 	tt := h.tt
+	h.page.Set(launcher.PageState{Kind: launcher.PageFiles})
 	h.filtersOpen.Set(true)
 	tt.Frame()
 	if !tt.Focused("过滤值") {
@@ -604,6 +605,7 @@ func TestFilterSettingsPanelAddsAndValidatesFilters(t *testing.T) {
 func TestFilterSettingsEnterSubmitAndEscapeOrder(t *testing.T) {
 	h := newPaneHarness(t, launcher.HomeLayoutList)
 	tt := h.tt
+	h.page.Set(launcher.PageState{Kind: launcher.PageFiles})
 	h.filtersOpen.Set(true)
 	tt.Frame()
 	if err := tt.Focus("过滤值"); err != nil {
@@ -619,16 +621,22 @@ func TestFilterSettingsEnterSubmitAndEscapeOrder(t *testing.T) {
 		t.Fatal("filter input lost focus after enter submit")
 	}
 
-	// 查询为空时第一次 Esc 清空过滤条件，第二次 Esc 退出。
+	// 查询为空时：第一次 Esc 清空过滤条件，第二次 Esc 退出文件搜索回主页，
+	// 第三次 Esc 在主页隐藏面板。
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if len(h.filters.Peek()) != 0 || h.exits != 0 {
-		t.Fatalf("first Esc: filters=%+v exits=%d", h.filters.Peek(), h.exits)
+	if len(h.filters.Peek()) != 0 || h.page.Peek().Kind != launcher.PageFiles || h.exits != 0 {
+		t.Fatalf("first Esc: filters=%+v page=%+v exits=%d", h.filters.Peek(), h.page.Peek(), h.exits)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if h.page.Peek().Kind != launcher.PageHome || h.exits != 0 {
+		t.Fatalf("second Esc: page=%+v exits=%d", h.page.Peek(), h.exits)
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if h.exits != 1 {
-		t.Fatalf("second Esc exits = %d", h.exits)
+		t.Fatalf("third Esc exits = %d", h.exits)
 	}
 }
 
@@ -643,6 +651,18 @@ func TestFilterSettingsPanelHiddenInOtherModes(t *testing.T) {
 	}
 	if !h.tt.HasText("Alpha") {
 		t.Fatalf("apps results missing: %v", h.tt.Texts())
+	}
+	for _, state := range []launcher.PageState{
+		{Kind: launcher.PageHome},
+		{Kind: launcher.PageHomeSearch, Section: launcher.SectionApps},
+		{Kind: launcher.PageWindows},
+		{Kind: launcher.PageTools, Tool: launcher.ToolCalc},
+	} {
+		h.page.Set(state)
+		h.tt.Frame()
+		if _, ok := h.tt.Find("过滤设置"); ok {
+			t.Fatalf("filter panel shown on %+v", state)
+		}
 	}
 }
 
@@ -759,33 +779,36 @@ func TestMixedSearchTabsAndSingleList(t *testing.T) {
 	}
 }
 
-func TestMixedSearchFiltersHideApps(t *testing.T) {
+func TestFiltersDoNotAffectHomeSearch(t *testing.T) {
 	h := newPaneHarness(t, launcher.HomeLayoutList)
 	tt := h.tt
 	filter, ok := files.ParseFilterToken("ext:pdf")
 	if !ok {
 		t.Fatal("ext:pdf should parse")
 	}
-	h.query.Set("")
+	h.query.Set("x")
 	h.filters.Set([]files.Filter{filter})
+	h.mixedApps.Set(mixedTestItems("app", "AppOne"))
 	h.mixedFiles.Set(mixedTestItems("file", "FileOne"))
-	h.page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionFiles})
+	h.mixedWindows.Set(mixedTestItems("window", "WinOne"))
+	h.selected.Set("")
+	h.page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionApps})
 	tt.Frame()
 
-	// 存在过滤条件时只显示文件类别，应用与窗口标签消失。
-	if tt.HasText("应用 (0)") || tt.HasText("窗口 (0)") {
-		t.Fatalf("apps/window tabs should be hidden with filters: %v", tt.Texts())
-	}
-	if !tt.HasText("文件 (1)") || !tt.HasText("FileOne") {
-		t.Fatalf("files tab missing with filters: %v", tt.Texts())
+	// 主页混合搜索始终显示三个类别，过滤条件只作用于文件搜索模式。
+	if !tt.HasText("应用 (1)") || !tt.HasText("文件 (1)") || !tt.HasText("窗口 (1)") {
+		t.Fatalf("mixed tabs affected by filters: %v", tt.Texts())
 	}
 	if err := tt.Focus("搜索"); err != nil {
 		t.Fatal(err)
 	}
-	before := len(h.sections)
 	tt.Key(0, ui.KeyTab)
-	if h.page.Peek().Section != launcher.SectionFiles || len(h.sections) != before {
-		t.Fatalf("Tab switched section with filters: page=%+v sections=%v", h.page.Peek(), h.sections)
+	if h.page.Peek().Section != launcher.SectionFiles {
+		t.Fatalf("Tab with filters gave %+v", h.page.Peek())
+	}
+	tt.Key(0, ui.KeyTab)
+	if h.page.Peek().Section != launcher.SectionWindows {
+		t.Fatalf("second Tab with filters gave %+v", h.page.Peek())
 	}
 }
 
