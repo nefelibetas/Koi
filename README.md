@@ -17,7 +17,8 @@ It combines instant app and NTFS file search with web search, a clipboard histor
 - **Frecency ordering** — app and file results put frequently and recently opened items first within the same match tier without outranking more precise matches. Usage keeps the top 1000 entries in `usage.json` under the config directory.
 - **File preview** — when showing file results, a right-hand pane previews the selected file on demand: the first 16 KB of text, PNG/JPEG/GIF images, and properties such as type, size, modified time, and full path for files and folders. Network paths, binary files, and oversized images show properties only. Stale loads are cancelled when selection changes, the page changes, or the panel is hidden.
 - **Web search** — built-in Bing, Baidu, Google, and DuckDuckGo engines plus custom engines using `%s` as the query placeholder. Search engine favicons are fetched and cached locally.
-- **Clipboard history** — captures text, images, file lists, and other clipboard formats in memory, with previews and metadata for each entry; copy an entry back to the clipboard or delete it. The history is capped at 200 entries and 32 MiB, dropping the oldest entries first.
+- **Built-in tools** — type `=2*(3+4)` for a calculator, `ts` to show or convert Unix timestamps, `b64` / `b64 -d` for Base64, `uuid` for a UUID v4, and `hash` / `md5` / `sha1` / `sha256` for hashes. Results appear at the top of the current results; press `Enter` to copy one and keep the panel open, and unrecognized input falls back to normal search.
+- **Clipboard history** — captures text, images, file lists, and other clipboard formats in memory by default, with previews and metadata for each entry; copy an entry back to the clipboard or delete it. The history is capped at 200 entries and 32 MiB, dropping the oldest entries first. Settings can optionally save it encrypted on disk with Windows DPAPI (off by default, current user only; turning it off deletes the saved history).
 - **Bookmarks and home page** — pin apps and add URL or file path bookmarks, reorder home items, and choose between list and grid layouts.
 - **Windows integration** — tray icon, configurable global shortcut, launch at login with administrator rights, single-instance behavior, and context actions such as run as administrator, copy path, open file location, open with, and properties.
 - **Native UI** — built with MyGo's `ui` package in a frameless acrylic panel, with Simplified Chinese and English interface languages.
@@ -28,6 +29,8 @@ It combines instant app and NTFS file search with web search, a clipboard histor
 Start Koi and press its global shortcut (default: `Alt+Space`) to show or hide the panel. Type to search. The settings button in the bottom-right corner opens options for the interface language, shortcut, startup behavior, default search engine, home layout, and ignored file-search directories, and shows the “Index & diagnostics” section.
 
 Type a filter in home or file search and end it with a space to turn it into a chip below the search bar (for example `ext:pdf` becomes “Type PDF”). Remove a chip with its close button, `Backspace` while the input is empty, or `Esc` (which clears keywords before filters).
+
+Type `=2*(3+4)`, `ts`, `b64 hello`, `uuid`, or `hash hello` to use the built-in tools; results appear at the top of the list, and `Enter` copies one while keeping the panel open.
 
 | Key | Action |
 | --- | --- |
@@ -91,11 +94,12 @@ go tool mygo generate
 | `%APPDATA%\Koi\locale` | Saved interface language (MyGo user data) |
 | `%APPDATA%\Koi\bookmarks.json` | Bookmarks and pinned apps |
 | `%APPDATA%\Koi\search-engines.json` | Custom web search engines |
+| `%APPDATA%\Koi\clipboard.dat` | DPAPI-encrypted clipboard history when persistence is enabled (current user only) |
 | `%LOCALAPPDATA%\Koi\files.db` | Cached NTFS file index |
 | `%LOCALAPPDATA%\Koi\icons\` | Cached search engine favicons |
 | Scheduled task `Koi` | Administrator launch at login when enabled, managed through Task Scheduler |
 
-Clipboard history is kept in memory only and is not written to disk.
+Clipboard history is kept in memory only by default and is not written to disk. Enabling “Keep clipboard history” in Settings saves it encrypted with Windows DPAPI to `%APPDATA%\Koi\clipboard.dat`; turning the setting off deletes that file.
 
 ## Performance comparison
 

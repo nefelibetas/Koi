@@ -373,6 +373,26 @@
 	"@settingsFileDialogSearchHint": {
 		"description": "设置页中的文件选择框搜索开关说明。"
 	},
+	"settingsClipboardPersistence": "保存剪贴板历史",
+	"@settingsClipboardPersistence": {
+		"description": "设置页中的剪贴板历史持久化开关标题。"
+	},
+	"settingsClipboardPersistenceHint": "使用 Windows DPAPI 加密保存到磁盘，仅当前用户可解密；最多保留 200 条或 32 MiB。关闭后会删除已保存的历史。",
+	"@settingsClipboardPersistenceHint": {
+		"description": "设置页中的剪贴板历史持久化开关说明。"
+	},
+	"toolUnixSeconds": "Unix 秒 {value}",
+	"@toolUnixSeconds": {
+		"description": "内置时间戳工具展示当前或换算出的 Unix 秒数。"
+	},
+	"toolUnixMillis": "Unix 毫秒 {value}",
+	"@toolUnixMillis": {
+		"description": "内置时间戳工具展示当前 Unix 毫秒数。"
+	},
+	"toolCopied": "已复制",
+	"@toolCopied": {
+		"description": "内置小工具结果复制到剪贴板后的提示。"
+	},
 	"searchFilterType": "类型",
 	"searchFilterIn": "位置",
 	"searchFilterSize": "大小",

@@ -42,4 +42,6 @@ type ContentItem struct {
 	Size int64
 	// LatestTime 是最后更新时间；零值表示未知，不显示。
 	LatestTime time.Time
+	// CopyText 是内置小工具合成条目要复制到剪贴板的文本；普通条目为空。
+	CopyText string
 }

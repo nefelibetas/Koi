@@ -70,6 +70,10 @@ type SettingsOptions struct {
 	FileDialogSearch *ui.Signal[bool]
 	// SetFileDialogSearch 持久化开关状态并启停悬浮搜索。
 	SetFileDialogSearch func(bool)
+	// ClipboardPersistence 是剪贴板历史加密保存开关。
+	ClipboardPersistence *ui.Signal[bool]
+	// SetClipboardPersistence 持久化开关状态并启停磁盘保存。
+	SetClipboardPersistence func(bool)
 	// FileStats 返回文件索引的当前状态快照，供诊断分区展示。
 	FileStats func() files.CatalogStats
 }
@@ -117,6 +121,9 @@ func NewSettingsPane(opts SettingsOptions) *SettingsPane {
 	}
 	if opts.FileDialogSearch == nil {
 		opts.FileDialogSearch = ui.NewSignal(true)
+	}
+	if opts.ClipboardPersistence == nil {
+		opts.ClipboardPersistence = ui.NewSignal(false)
 	}
 	paths := make([]string, 0, len(opts.InitialIgnoreRules))
 	enabled := make(map[string]*ui.Signal[bool], len(opts.InitialIgnoreRules))
@@ -250,6 +257,19 @@ func (pane *SettingsPane) bindEffects() {
 			}
 		},
 	)
+	firstClipboardPersistence := true
+	ui.Watch(
+		func() bool { return pane.opts.ClipboardPersistence.Get() },
+		func(enabled, _ bool) {
+			if firstClipboardPersistence {
+				firstClipboardPersistence = false
+				return
+			}
+			if pane.opts.SetClipboardPersistence != nil {
+				pane.opts.SetClipboardPersistence(enabled)
+			}
+		},
+	)
 }
 
 // titleBar 是自绘标题栏：左侧标题，右侧最小化、最大化/还原、关闭按钮。
@@ -306,6 +326,12 @@ func (pane *SettingsPane) generalSection() {
 			locales.SettingsFileDialogSearchHint(),
 			pane.opts.FileDialogSearch,
 			locales.SettingsFileDialogSearch(),
+		)
+		pane.switchRow(
+			locales.SettingsClipboardPersistence(),
+			locales.SettingsClipboardPersistenceHint(),
+			pane.opts.ClipboardPersistence,
+			locales.SettingsClipboardPersistence(),
 		)
 	})
 }

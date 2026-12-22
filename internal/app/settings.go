@@ -108,6 +108,21 @@ func (l *Launcher) rebuildFileIndex() {
 	l.Files.Rebuild()
 }
 
+// setClipboardPersistence 切换剪贴板历史加密持久化并保存开关状态；关闭时
+// 删除已保存的加密文件，避免磁盘残留历史。
+func (l *Launcher) setClipboardPersistence(enabled bool) {
+	if l.ClipboardPersistence != nil && l.ClipboardPersistence.Peek() != enabled {
+		l.ClipboardPersistence.Set(enabled)
+	}
+	if l.settings.PersistClipboard != enabled {
+		l.settings.PersistClipboard = enabled
+		saveSettings(l.settings)
+	}
+	if l.clipboardPersist != nil {
+		l.clipboardPersist.SetEnabled(enabled)
+	}
+}
+
 // setLocale 切换应用界面语言并保存；空字符串表示跟随系统语言。语言切换
 // 不改变设置窗口的布局，只更新选中状态和窗口标题。
 func (l *Launcher) setLocale(tag string) {

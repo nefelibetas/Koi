@@ -43,6 +43,7 @@ func main() {
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		launcher.StopFileDialogs()
 		launcher.FlushUsage()
+		launcher.FlushClipboardPersistence()
 		if err := launcher.Files.Save(); err != nil {
 			log.Print("save file database: ", err)
 		}

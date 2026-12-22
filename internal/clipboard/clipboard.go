@@ -1,7 +1,9 @@
-// Package clipboard 保存系统剪贴板变化的内存历史，不写入磁盘。
+// Package clipboard 保存系统剪贴板变化的内存历史，并提供可选的加密持久化。
 //
 // 每次变化保存完整快照：所有 item 及其全部 representation 的原始字节，
 // 因此复制回剪贴板时可以恢复文本、HTML、图片、文件列表以及自定义格式。
+// 历史默认只保存在内存中；调用方可以用 SaveHistory/LoadHistory 按需将其
+// 加密写入磁盘。
 package clipboard
 
 import (

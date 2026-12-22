@@ -360,6 +360,7 @@ func (l *Launcher) deleteClipboardItem(item launcher.ContentItem) {
 	id := strings.TrimPrefix(string(item.Id), "clipboard:")
 	if l.Clipboard.Delete(id) {
 		l.ClipboardEntries.Set(l.Clipboard.Entries())
+		l.notifyClipboardChanged()
 	}
 }
 

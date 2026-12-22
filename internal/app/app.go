@@ -100,10 +100,15 @@ type Launcher struct {
 	AddingEngine *ui.Signal[bool]
 	// 是否正在显示添加书签表单
 	AddingBookmark *ui.Signal[bool]
-	// 剪贴板历史只保存在内存中，最新的条目在切片最前面。
+	// 剪贴板历史默认只保存在内存中，最新的条目在切片最前面；打开设置开关后
+	// 由 clipboardPersist 加密保存到磁盘。
 	Clipboard *clipboard.History
 	// ClipboardEntries 是 Clipboard 的界面镜像信号，供内容区过滤和预览。
 	ClipboardEntries *ui.Signal[[]clipboard.Entry]
+	// ClipboardPersistence 是剪贴板历史加密持久化开关。
+	ClipboardPersistence *ui.Signal[bool]
+	// clipboardPersist 负责按开关状态把剪贴板历史加密写盘。
+	clipboardPersist *clipboardPersister
 	// 剪贴板快照按变化顺序排队，由后台 goroutine 转换后回到主线程追加。
 	clipboardQueue chan clipboardCapture
 	// 最近一次由启动器写回剪贴板的条目，用于忽略这次变化产生的通知。
@@ -210,35 +215,47 @@ func NewLauncher() *Launcher {
 	fileLimit := ui.NewSignal(files.PageSize)
 	fileHasMore := ui.NewSignal(false)
 	clipboardHistory := clipboard.NewHistory()
-	clipboardEntries := ui.NewSignalFunc([]clipboard.Entry(nil), clipboardEntriesEqual)
+	var initialClipboard []clipboard.Entry
+	if stored.PersistClipboard {
+		loaded, err := loadSavedClipboard(clipboardFile(), clipboardHistory)
+		if err != nil {
+			log.Printf("load clipboard history: %v", err)
+		} else {
+			initialClipboard = loaded
+		}
+	}
+	clipboardEntries := ui.NewSignalFunc(initialClipboard, clipboardEntriesEqual)
+	clipboardPersistence := ui.NewSignal(stored.PersistClipboard)
 	fileDialogEnabled := ui.NewSignal(!stored.DisableFileDialogSearch)
 	launcher := &Launcher{
-		Query:             query,
-		PageState:         pageState,
-		Filters:           filters,
-		HomeLayout:        homeLayout,
-		Actions:           actions,
-		Results:           results,
-		MixedApps:         mixedApps,
-		MixedFiles:        mixedFiles,
-		Selected:          selected,
-		SearchEngine:      searchEngine,
-		Engines:           engineSignal,
-		RefreshingIcons:   refreshingIcons,
-		AddingEngine:      adding,
-		AddingBookmark:    addingBookmark,
-		fileLimit:         fileLimit,
-		fileHasMore:       fileHasMore,
-		Clipboard:         clipboardHistory,
-		ClipboardEntries:  clipboardEntries,
-		clipboardQueue:    make(chan clipboardCapture, 64),
-		fileDialogEnabled: fileDialogEnabled,
-		Shortcut:          canonicalShortcut,
-		shortcutKeys:      ui.NewSignal(shortcutKeys),
-		iconScale:         1,
-		settings:          stored,
-		locale:            locale,
-		settingsMaximized: ui.NewSignal(false),
+		Query:                query,
+		PageState:            pageState,
+		Filters:              filters,
+		HomeLayout:           homeLayout,
+		Actions:              actions,
+		Results:              results,
+		MixedApps:            mixedApps,
+		MixedFiles:           mixedFiles,
+		Selected:             selected,
+		SearchEngine:         searchEngine,
+		Engines:              engineSignal,
+		RefreshingIcons:      refreshingIcons,
+		AddingEngine:         adding,
+		AddingBookmark:       addingBookmark,
+		fileLimit:            fileLimit,
+		fileHasMore:          fileHasMore,
+		Clipboard:            clipboardHistory,
+		ClipboardEntries:     clipboardEntries,
+		ClipboardPersistence: clipboardPersistence,
+		clipboardPersist:     newClipboardPersister(clipboardFile(), clipboardHistory, stored.PersistClipboard, 0),
+		clipboardQueue:       make(chan clipboardCapture, 64),
+		fileDialogEnabled:    fileDialogEnabled,
+		Shortcut:             canonicalShortcut,
+		shortcutKeys:         ui.NewSignal(shortcutKeys),
+		iconScale:            1,
+		settings:             stored,
+		locale:               locale,
+		settingsMaximized:    ui.NewSignal(false),
 	}
 	launcher.Apps = apps.New(
 		func(fn func()) { launcher.Panel.Update(fn) },
@@ -319,11 +336,13 @@ func NewLauncher() *Launcher {
 				launcher.settingsWindow.ToggleMaximize()
 			}
 		},
-		Close:               launcher.closeSettings,
-		Maximized:           launcher.settingsMaximized,
-		FileDialogSearch:    launcher.fileDialogEnabled,
-		SetFileDialogSearch: launcher.setFileDialogSearch,
-		FileStats:           launcher.Files.Stats,
+		Close:                   launcher.closeSettings,
+		Maximized:               launcher.settingsMaximized,
+		FileDialogSearch:        launcher.fileDialogEnabled,
+		SetFileDialogSearch:     launcher.setFileDialogSearch,
+		ClipboardPersistence:    launcher.ClipboardPersistence,
+		SetClipboardPersistence: launcher.setClipboardPersistence,
+		FileStats:               launcher.Files.Stats,
 	})
 	return launcher
 }
@@ -502,12 +521,17 @@ func (l *Launcher) watchResults() {
 				l.scheduleMemoryRelease()
 			}
 			filters := l.filtersPeek()
+			now := time.Now()
 			var (
 				appRank   func(launcher.ItemId) int64
 				fileRanks []files.RankedPath
+				tools     []launcher.ContentItem
 			)
 			if l.Usage != nil && (s.kind == launcher.PageApps || s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch) {
-				appRank, fileRanks = l.usageRanks(time.Now())
+				appRank, fileRanks = l.usageRanks(now)
+			}
+			if s.kind == launcher.PageApps || s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch {
+				tools = launcher.ToolItems(s.query, now)
 			}
 			fileSearch := s.kind == launcher.PageFiles || s.kind == launcher.PageHomeSearch
 			// 查询、过滤条件或页面切换到文件结果时回到第一页；同一查询继续
@@ -520,30 +544,32 @@ func (l *Launcher) watchResults() {
 			}
 			switch s.kind {
 			case launcher.PageApps:
-				l.Results.Set(l.Apps.SearchRanked(s.query, appRank))
+				l.Results.Set(withTools(tools, l.Apps.SearchRanked(s.query, appRank)))
 				if l.fileHasMore.Peek() {
 					l.fileHasMore.Set(false)
 				}
 			case launcher.PageHomeSearch:
 				limit := max(s.filesLimit, files.PageSize)
 				if len(filters) > 0 {
-					// 有文件过滤条件时只显示文件结果，不搜索应用。
+					// 有文件过滤条件时不搜索应用，只显示文件结果；合成的小工具
+					// 结果仍放在列表最前面，与文件结果共存。
 					results, hasMore := l.Files.SearchFilteredRanked(s.query, filters, limit, fileRanks)
 					l.MixedApps.Set(nil)
-					l.MixedFiles.Set(fileContentItems(results, s.query))
+					l.MixedFiles.Set(withTools(tools, fileContentItems(results, s.query)))
 					l.fileHasMore.Set(hasMore)
 					break
 				}
-				// 两类结果同时计算，Tab 切换当前来源时无需重新搜索。
-				apps := l.Apps.SearchRanked(s.query, appRank)
+				// 两类结果同时计算，Tab 切换当前来源时无需重新搜索。小工具
+				// 结果在两种分类里都放在最前面，切换分类后仍能直接复制。
+				apps := withTools(tools, l.Apps.SearchRanked(s.query, appRank))
 				results, hasMore := l.Files.SearchLimitRanked(s.query, limit, fileRanks)
 				l.MixedApps.Set(apps)
-				l.MixedFiles.Set(fileContentItems(results, s.query))
+				l.MixedFiles.Set(withTools(tools, fileContentItems(results, s.query)))
 				l.fileHasMore.Set(hasMore)
 			case launcher.PageFiles:
 				limit := max(s.filesLimit, files.PageSize)
 				results, hasMore := l.Files.SearchFilteredRanked(s.query, filters, limit, fileRanks)
-				l.Results.Set(fileContentItems(results, s.query))
+				l.Results.Set(withTools(tools, fileContentItems(results, s.query)))
 				l.fileHasMore.Set(hasMore)
 			case launcher.PageClipboard:
 				entries := clipboard.Filter(l.ClipboardEntries.Peek(), s.query)
@@ -704,6 +730,7 @@ func (launcher *Launcher) acceptClipboardEntry(entry clipboard.Entry) {
 		return
 	}
 	launcher.ClipboardEntries.Set(launcher.Clipboard.Entries())
+	launcher.notifyClipboardChanged()
 }
 
 func clipboardEntriesEqual(a, b []clipboard.Entry) bool {
@@ -716,6 +743,17 @@ func clipboardEntriesEqual(a, b []clipboard.Entry) bool {
 		}
 	}
 	return true
+}
+
+// withTools 把内置小工具的合成条目放在普通搜索结果最前面。
+func withTools(tools, items []launcher.ContentItem) []launcher.ContentItem {
+	if len(tools) == 0 {
+		return items
+	}
+	combined := make([]launcher.ContentItem, 0, len(tools)+len(items))
+	combined = append(combined, tools...)
+	combined = append(combined, items...)
+	return combined
 }
 
 // fileContentItems 把文件搜索结果转换成列表行；文件图标按完整路径懒加载。
@@ -1013,6 +1051,15 @@ func (l *Launcher) activateItem(item launcher.ContentItem) {
 			l.inputPane.Focus()
 		}
 	}()
+	// 内置小工具结果：复制到剪贴板，保留面板和当前查询，并显示提示。
+	if strings.HasPrefix(string(item.Id), "tool:") {
+		if err := writeClipboardText(item.CopyText); err != nil {
+			log.Print("copy tool result: ", err)
+			return
+		}
+		ui.Current().Toast(locales.ToolCopied())
+		return
+	}
 	// 显式搜索模式动作只切换页面，不隐藏面板；输入框继续持有焦点。
 	for _, mode := range launcher.AllModes {
 		if item.Id == launcher.ActionModeId(mode) {

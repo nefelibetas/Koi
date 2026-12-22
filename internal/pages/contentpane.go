@@ -445,10 +445,10 @@ func (contentPane *ContentPane) homeListView() {
 }
 
 // resultListView 建立混合搜索结果和显式模式的普通结果列表，不支持拖放。
-// 文件结果使用左右分栏：左侧列表，右侧当前选中文件的预览。
+// 选中文件条目时使用左右分栏：左侧列表，右侧当前选中文件的预览。
 func (contentPane *ContentPane) resultListView() {
 	contentPane.grid = nil
-	ui.Show(contentPane.showingFileResults, func() {
+	ui.Show(contentPane.showingFileSplit, func() {
 		ui.Row().Style(design.ClipboardSplit).Children(func() {
 			ui.Column().Style(design.ClipboardListColumn).Children(func() {
 				contentPane.newList(contentPane.rowContent, false)
@@ -508,6 +508,22 @@ func (contentPane *ContentPane) showingFileResults() bool {
 	page := contentPane.pageState.Get()
 	return page.Kind == launcher.PageFiles ||
 		(page.Kind == launcher.PageHomeSearch && page.Section == launcher.SectionFiles)
+}
+
+// showingFileSplit 报告是否使用文件列表加右侧预览的分栏布局。只有当前
+// 页面是文件结果且选中项是真正的文件条目时才分栏；选中合成的小工具结果
+// 时退化为单栏列表，避免右侧出现空白预览列。
+func (contentPane *ContentPane) showingFileSplit() bool {
+	if !contentPane.showingFileResults() {
+		return false
+	}
+	selected := contentPane.selected.Get()
+	for _, item := range contentPane.visibleItems() {
+		if selected == "" || item.Id == selected {
+			return strings.HasPrefix(string(item.Id), "file:") && item.Path != ""
+		}
+	}
+	return false
 }
 
 // watchLoadMore 在虚拟列表滚到末尾且还有更多文件结果时加载下一页。

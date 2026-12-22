@@ -1856,6 +1856,86 @@ func (msgs Messages) SettingsFileDialogSearchHint() string {
 	return Catalog.Format(msgs.locale, "settingsFileDialogSearchHint", nil)
 }
 
+// SettingsClipboardPersistence says "保存剪贴板历史"
+// in the language the app shows.
+//
+// 设置页中的剪贴板历史持久化开关标题。
+func SettingsClipboardPersistence() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsClipboardPersistence() })
+}
+
+// SettingsClipboardPersistence says "保存剪贴板历史"
+// in the language of msgs.
+//
+// 设置页中的剪贴板历史持久化开关标题。
+func (msgs Messages) SettingsClipboardPersistence() string {
+	return Catalog.Format(msgs.locale, "settingsClipboardPersistence", nil)
+}
+
+// SettingsClipboardPersistenceHint says "使用 Windows DPAPI 加密保存到磁盘，仅当前用户可解密；最多保留 200 条或 32 MiB…"
+// in the language the app shows.
+//
+// 设置页中的剪贴板历史持久化开关说明。
+func SettingsClipboardPersistenceHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsClipboardPersistenceHint() })
+}
+
+// SettingsClipboardPersistenceHint says "使用 Windows DPAPI 加密保存到磁盘，仅当前用户可解密；最多保留 200 条或 32 MiB…"
+// in the language of msgs.
+//
+// 设置页中的剪贴板历史持久化开关说明。
+func (msgs Messages) SettingsClipboardPersistenceHint() string {
+	return Catalog.Format(msgs.locale, "settingsClipboardPersistenceHint", nil)
+}
+
+// ToolUnixSeconds says "Unix 秒 {value}"
+// in the language the app shows.
+//
+// 内置时间戳工具展示当前或换算出的 Unix 秒数。
+func ToolUnixSeconds(value string) string {
+	return i18n.Say(func(l string) string { return In(l).ToolUnixSeconds(value) })
+}
+
+// ToolUnixSeconds says "Unix 秒 {value}"
+// in the language of msgs.
+//
+// 内置时间戳工具展示当前或换算出的 Unix 秒数。
+func (msgs Messages) ToolUnixSeconds(value string) string {
+	return Catalog.Format(msgs.locale, "toolUnixSeconds", map[string]any{"value": value})
+}
+
+// ToolUnixMillis says "Unix 毫秒 {value}"
+// in the language the app shows.
+//
+// 内置时间戳工具展示当前 Unix 毫秒数。
+func ToolUnixMillis(value string) string {
+	return i18n.Say(func(l string) string { return In(l).ToolUnixMillis(value) })
+}
+
+// ToolUnixMillis says "Unix 毫秒 {value}"
+// in the language of msgs.
+//
+// 内置时间戳工具展示当前 Unix 毫秒数。
+func (msgs Messages) ToolUnixMillis(value string) string {
+	return Catalog.Format(msgs.locale, "toolUnixMillis", map[string]any{"value": value})
+}
+
+// ToolCopied says "已复制"
+// in the language the app shows.
+//
+// 内置小工具结果复制到剪贴板后的提示。
+func ToolCopied() string {
+	return i18n.Say(func(l string) string { return In(l).ToolCopied() })
+}
+
+// ToolCopied says "已复制"
+// in the language of msgs.
+//
+// 内置小工具结果复制到剪贴板后的提示。
+func (msgs Messages) ToolCopied() string {
+	return Catalog.Format(msgs.locale, "toolCopied", nil)
+}
+
 // SearchFilterType says "类型"
 // in the language the app shows.
 func SearchFilterType() string {

@@ -32,6 +32,8 @@ type storedSettings struct {
 	HomeOrder []string `json:"homeOrder,omitempty"`
 	// DisableFileDialogSearch 关闭系统文件选择框下方的搜索浮层。
 	DisableFileDialogSearch bool `json:"disableFileDialogSearch,omitempty"`
+	// PersistClipboard 把剪贴板历史用 Windows DPAPI 加密保存到磁盘，默认关闭。
+	PersistClipboard bool `json:"persistClipboard,omitempty"`
 }
 
 func settingsFile() string {

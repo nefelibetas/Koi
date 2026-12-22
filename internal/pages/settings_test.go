@@ -11,6 +11,32 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestSettingsClipboardPersistenceSwitch(t *testing.T) {
+	enabled := ui.NewSignal(false)
+	var calls []bool
+	pane := NewSettingsPane(SettingsOptions{
+		ClipboardPersistence:    enabled,
+		SetClipboardPersistence: func(on bool) { calls = append(calls, on) },
+	})
+	tt := ui.NewTester(func() { pane.View() }, 720, 1400)
+	defer tt.Close()
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("保存剪贴板历史") {
+		t.Fatalf("settings missing clipboard persistence switch: %v", tt.Texts())
+	}
+	enabled.Set(true)
+	tt.Frame()
+	if len(calls) != 1 || !calls[0] {
+		t.Fatalf("enable calls = %v", calls)
+	}
+	enabled.Set(false)
+	tt.Frame()
+	if len(calls) != 2 || calls[1] {
+		t.Fatalf("disable calls = %v", calls)
+	}
+}
+
 func TestSettingsDiagnostics(t *testing.T) {
 	layout := ui.NewSignal(launcher.HomeLayoutList)
 	lastSaved := time.Date(2026, 12, 22, 10, 30, 0, 0, time.Local)

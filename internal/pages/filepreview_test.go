@@ -230,6 +230,46 @@ func TestPaneFilePreviewFollowsSelectionAndVisibility(t *testing.T) {
 	}
 }
 
+func TestPaneFileResultWithToolHidesPreviewSplit(t *testing.T) {
+	h := newPaneHarness(t, launcher.HomeLayoutList)
+	tt := h.tt
+	path := writePreviewFile(t, "note.txt", []byte("preview body"))
+	tool := launcher.ContentItem{Id: "tool:0", Name: "14", CopyText: "14", Size: -1}
+	file := launcher.ContentItem{Id: launcher.FileId(path), Name: "note.txt", Path: path, Size: int64(len("preview body"))}
+	h.query.Set("=1+1")
+	h.results.Set([]launcher.ContentItem{tool, file})
+	h.page.Set(launcher.PageState{Kind: launcher.PageFiles})
+	tt.Frame()
+
+	if got := h.selected.Peek(); got != tool.Id {
+		t.Fatalf("initial selected = %q", got)
+	}
+	if state := h.contentPane.filePreview.state.Peek(); state != nil {
+		t.Fatalf("tool selection preview = %+v", state)
+	}
+	if tt.HasText("正在加载预览…") {
+		t.Fatalf("preview split shown for tool item: %v", tt.Texts())
+	}
+
+	// 选中文件后出现预览分栏并开始加载。
+	h.selected.Set(file.Id)
+	tt.Frame()
+	state := h.contentPane.filePreview.state.Peek()
+	if state == nil || state.path != path || !state.loading {
+		t.Fatalf("file selection preview = %+v", state)
+	}
+	if !tt.HasText("正在加载预览…") {
+		t.Fatalf("preview placeholder missing: %v", tt.Texts())
+	}
+
+	// 选回工具条目时取消预览并回到单栏。
+	h.selected.Set(tool.Id)
+	tt.Frame()
+	if state := h.contentPane.filePreview.state.Peek(); state != nil {
+		t.Fatalf("tool reselect preview = %+v", state)
+	}
+}
+
 func TestPaneFilePreviewLoadedContentRendered(t *testing.T) {
 	h := newPaneHarness(t, launcher.HomeLayoutList)
 	tt := h.tt

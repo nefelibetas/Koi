@@ -15,7 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"koi/internal/apps"
 	"koi/internal/bookmarks"
+	"koi/internal/clipboard"
 	"koi/internal/files"
 	"koi/internal/launcher"
 	"koi/internal/usage"
@@ -312,6 +314,81 @@ func TestFetchSiteIconReturnsOriginalBytes(t *testing.T) {
 	}
 	if !bytes.Equal(got, data) {
 		t.Fatalf("fetchSiteIcon returned %d bytes, want original %d", len(got), len(data))
+	}
+}
+
+func TestWatchResultsPrependsTools(t *testing.T) {
+	isolateConfigDir(t)
+	query := ui.NewSignal("")
+	page := ui.NewSignal(launcher.PageState{Kind: launcher.PageApps})
+	results := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
+	mixedApps := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
+	mixedFiles := ui.NewSignalFunc([]launcher.ContentItem(nil), nil)
+	filters := ui.NewSignalFunc([]files.Filter(nil), filtersEqual)
+	fileLimit := ui.NewSignal(files.PageSize)
+	fileHasMore := ui.NewSignal(false)
+	clipboardEntries := ui.NewSignalFunc([]clipboard.Entry(nil), clipboardEntriesEqual)
+	l := &Launcher{
+		Query:            query,
+		PageState:        page,
+		Results:          results,
+		MixedApps:        mixedApps,
+		MixedFiles:       mixedFiles,
+		Filters:          filters,
+		fileLimit:        fileLimit,
+		fileHasMore:      fileHasMore,
+		ClipboardEntries: clipboardEntries,
+		Apps:             apps.New(nil, nil),
+		Files:            files.NewCatalog(nil, files.FilterOptions{}),
+	}
+	tt := ui.NewTester(func() {
+		l.watchResults()
+		ui.Box()
+	}, 120, 80)
+	defer tt.Close()
+	tt.Frame()
+
+	query.Set("=2*(3+4)")
+	tt.Frame()
+	got := results.Peek()
+	if len(got) != 1 || got[0].Id != "tool:0" || got[0].Name != "14" || got[0].CopyText != "14" {
+		t.Fatalf("apps page tool results = %+v", got)
+	}
+
+	// 解析失败回退普通搜索，不产生工具条目。
+	query.Set("=report.pdf")
+	tt.Frame()
+	if got := results.Peek(); len(got) != 0 {
+		t.Fatalf("fallback results = %+v", got)
+	}
+
+	// 主页混合搜索：工具结果插入应用分组顶部。
+	page.Set(launcher.PageState{Kind: launcher.PageHomeSearch, Section: launcher.SectionApps})
+	query.Set("ts")
+	tt.Frame()
+	if got := mixedApps.Peek(); len(got) != 2 || got[0].Id != "tool:0" || got[1].Id != "tool:1" {
+		t.Fatalf("mixed apps tools = %+v", got)
+	}
+	if got := mixedFiles.Peek(); len(got) != 2 || got[0].Id != "tool:0" || got[1].Id != "tool:1" {
+		t.Fatalf("mixed files tools = %+v", got)
+	}
+
+	// 文件模式（含过滤条件）下小工具结果仍排在文件结果最前面。
+	filter, ok := files.ParseFilterToken("ext:pdf")
+	if !ok {
+		t.Fatal("ext:pdf should parse")
+	}
+	filters.Set([]files.Filter{filter})
+	page.Set(launcher.PageState{Kind: launcher.PageFiles})
+	query.Set("=2*(3+4)")
+	tt.Frame()
+	if got := results.Peek(); len(got) != 1 || got[0].Id != "tool:0" || got[0].CopyText != "14" {
+		t.Fatalf("filtered file tool results = %+v", got)
+	}
+	filters.Set(nil)
+	tt.Frame()
+	if got := results.Peek(); len(got) != 1 || got[0].Id != "tool:0" || got[0].CopyText != "14" {
+		t.Fatalf("unfiltered file tool results = %+v", got)
 	}
 }
 
